@@ -23,7 +23,7 @@ export async function illustrationContext(req: NextRequest, itemId: string, opts
   );
   const row = r.rows[0];
   if (!row) return { ok: false, res: NextResponse.json({ error: 'Item not found' }, { status: 404 }) };
-  const ai = await getAiConfig(userId);
+  const ai = await getAiConfig(userId, 'prompts');
   // Removing a picture needs no model; everything else does.
   if (!ai && opts.requireAi !== false) return { ok: false, res: noKeyResponse() };
   const image = await getImageConfig(userId);

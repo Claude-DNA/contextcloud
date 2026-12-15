@@ -39,7 +39,7 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const o = await owned(req, (await params).id);
   if ('error' in o) return o.error;
-  const ai = await getAiConfig(o.userId);
+  const ai = await getAiConfig(o.userId, 'prompts');
   if (!ai) return noKeyResponse();
   const items = (await query(
     `SELECT cloud_type, title, left(content, 300) AS content FROM cloud_items WHERE project_id = $1 ORDER BY cloud_type, sort_order LIMIT 40`,

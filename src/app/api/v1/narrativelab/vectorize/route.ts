@@ -65,7 +65,7 @@ export async function POST(req: NextRequest) {
 
 
     // Score the element with the user's light model
-    const ai = await getAiConfig(userId);
+    const ai = await getAiConfig(userId, 'vectors');
     if (!ai) return noKeyResponse();
 
     const prompt = buildVectorizationPrompt(elementType, elementText);

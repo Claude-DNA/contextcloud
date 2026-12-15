@@ -23,7 +23,7 @@ export async function POST(req: NextRequest) {
   const motivation = s(body.motivation, 400);
   if (work.length < 2 || character.length < 2) return NextResponse.json({ error: 'Name the story and the character.' }, { status: 400 });
 
-  const ai = await getAiConfig(userId);
+  const ai = await getAiConfig(userId, 'states');
   if (!ai) return noKeyResponse();
   try {
     const raw = await generateJson({ ai, system: MAKER_SYSTEM, prompt: makerPrompt(work, character, motivation), schema: MAKER_SCHEMA, temperature: 0.5, maxTokens: 12000 });

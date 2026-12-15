@@ -112,7 +112,8 @@ export default function KeyRequiredDialog() {
               </p>
             </div>
           </div>
-          <div className="flex justify-end gap-2">
+          <div className="flex flex-wrap justify-end gap-2">
+            <Link href="/wallet" onClick={close} className="px-3 py-2 text-sm text-accent">Context Tokens</Link>
             <button type="button" onClick={close} className="rounded-lg border border-border px-4 py-2 text-sm font-medium hover:bg-gray-50">{tr("Not now")}</button>
             <Link
               ref={goButton}

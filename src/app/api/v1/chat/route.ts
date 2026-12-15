@@ -44,7 +44,7 @@ export async function POST(req: NextRequest) {
   }
 
   await isDbAvailable(); // wake Neon if needed
-  const ai = await getAiConfig(userId);
+  const ai = await getAiConfig(userId, 'chat');
   if (!ai) return noKeyResponse();
 
   const body = await req.json();

@@ -93,7 +93,7 @@ export async function buildManifest(userId: string, opts: { projectId?: string |
   // Camera and action direction for each beat, from the user's model (only if there are beats)
   let motionPrompts: Record<string, string> = {};
   if (arcItems.length > 0) {
-    const ai = await getAiConfig(userId);
+    const ai = await getAiConfig(userId, 'runway');
     if (!ai) {
       return { error: 'BYOT_REQUIRED', status: 402 };
     }

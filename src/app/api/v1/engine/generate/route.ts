@@ -20,7 +20,7 @@ const MAX_QUESTIONS = 7;
 export async function POST(req: NextRequest) {
   const userId = await getAuthUserId(req);
   if (!userId) return NextResponse.json({ error: 'Authentication required' }, { status: 401 });
-  const ai = await getAiConfig(userId);
+  const ai = await getAiConfig(userId, 'engine');
   if (!ai) return noKeyResponse();
   const body = (await req.json().catch(() => ({}))) as { mode?: string; description?: string; name?: string; text?: string; answers?: { question: string; answer: string }[]; finish?: boolean };
   const description = String(body.description ?? '').slice(0, 4000);

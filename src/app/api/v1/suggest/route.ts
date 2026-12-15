@@ -108,8 +108,8 @@ export async function POST(req: NextRequest) {
   const { aiNode } = body;
 
   // An AI node may carry its own model (and, in older graphs, its own key); otherwise the user's settings apply.
-  let ai: AiConfig | null = await getAiConfig(userId);
-  if (aiNode?.apiKey && aiNode.model) {
+  let ai: AiConfig | null = await getAiConfig(userId, 'suggest');
+  if (!ai?.managed && aiNode?.apiKey && aiNode.model) {
     const provider = providerOfModel(aiNode.model) ?? 'google';
     ai = { provider, apiKey: aiNode.apiKey, model: aiNode.model };
   } else if (ai && aiNode?.model) {

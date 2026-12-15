@@ -66,7 +66,7 @@ export async function POST(
 
   if (mode === 'generate') {
     const item = itemRes.rows[0];
-    const ai = await getAiConfig(userId);
+    const ai = await getAiConfig(userId, 'final');
     if (!ai) return noKeyResponse();
     const projectId = item.project_id as string | null;
     const [trans, beats] = await Promise.all([
