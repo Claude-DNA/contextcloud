@@ -122,8 +122,8 @@ export async function POST(
     const temperature = predictabilityToTemperature(predictability);
 
     // 7. Generate with the user's model (an AI node may choose its own model, or carry a key in older graphs)
-    let ai: AiConfig | null = await getAiConfig(userId);
-    if (aiNode?.apiKey && aiNode.model) ai = { provider: providerOfModel(aiNode.model) ?? 'google', apiKey: aiNode.apiKey, model: aiNode.model };
+    let ai: AiConfig | null = await getAiConfig(userId, 'plots');
+    if (!ai?.managed && aiNode?.apiKey && aiNode.model) ai = { provider: providerOfModel(aiNode.model) ?? 'google', apiKey: aiNode.apiKey, model: aiNode.model };
     else if (ai && aiNode?.model) ai = { ...ai, model: aiNode.model };
     if (!ai) return noKeyResponse();
     let content: string;

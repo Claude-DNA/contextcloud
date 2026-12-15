@@ -64,7 +64,7 @@ export async function POST(req: NextRequest) {
   });
   const input: AuditionInput = { name: str(body.name, 80).trim(), who: str(body.who, 600).trim(), cast, adjustments, shows, intensity, scene, context: str(body.context, 3000), turns };
 
-  const ai = await getAiConfig(userId);
+  const ai = await getAiConfig(userId, 'audition');
   if (!ai) return noKeyResponse();
   try {
     const take = (await generate({ ai, system: AUDITION_SYSTEM, prompt: auditionPrompt(input, blend), temperature: 0.9, maxTokens: 1200 })).trim();

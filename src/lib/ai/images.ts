@@ -16,6 +16,7 @@ export const IMAGE_DEFAULTS: Record<ImageProvider, string | undefined> = {
 };
 
 export interface ImageConfig {
+  managed?: (prompt: string, refs: { mimeType: string; data: string }[]) => Promise<GeneratedImage>;
   provider: ImageProvider;
   apiKey: string;
   model: string;
@@ -54,6 +55,7 @@ async function fail(cfg: ImageConfig, res: Response): Promise<never> {
  * (a character's portrait, say); only Google's models take them, the others get the prompt alone.
  */
 export async function generateImage(cfg: ImageConfig, prompt: string, references: { mimeType: string; data: string }[] = []): Promise<GeneratedImage> {
+  if (cfg.managed) return cfg.managed(prompt, references);
   if (cfg.provider === 'google') {
     const url = `${BASE.google}/models/${cfg.model}:generateContent?key=${encodeURIComponent(cfg.apiKey)}`;
     const body = (withConfig: boolean) => ({

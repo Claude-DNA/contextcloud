@@ -190,7 +190,7 @@ export async function POST(req: NextRequest) {
   if (!userId) return NextResponse.json({ error: 'Authentication required' }, { status: 401 });
   if (!(await isDbAvailable())) return NextResponse.json({ error: 'Database temporarily unavailable' }, { status: 503 });
   await ensureSchema().catch(() => {});
-  const ai = await getAiConfig(userId);
+  const ai = await getAiConfig(userId, 'graph');
   if (!ai) return noKeyResponse();
 
   const { project_id, scene_ids } = (await req.json().catch(() => ({}))) as { project_id?: string; scene_ids?: string[] };

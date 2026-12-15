@@ -42,7 +42,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Authentication required' }, { status: 401 });
   }
   await isDbAvailable();
-  const ai = await getAiConfig(userId);
+  const ai = await getAiConfig(userId, 'tags');
   if (!ai) return noKeyResponse();
 
   const { cloudType, title, content, project_id } = (await req.json()) as { cloudType?: string; title?: string; content?: string; project_id?: string };

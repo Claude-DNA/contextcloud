@@ -1,3 +1,5 @@
+import { managedImage, managedText, usingCredits } from './wallet/gateway';
+import type { Service, Source } from './wallet/catalog';
 import { query } from '@/lib/db';
 import { open } from '@/lib/secret-box';
 import { isAdmin } from '@/lib/admin';
@@ -54,8 +56,9 @@ export function providerFor(row: UserAiRow): Provider {
  * Resolves the AI config for a user: provider, key, model, light model.
  * Null when there is no key for the provider or no model chosen (OpenAI and OpenRouter have no default).
  */
-export async function getAiConfig(userId: string): Promise<AiConfig | null> {
+export async function getAiConfig(userId: string, service?: Service, override?: Source): Promise<AiConfig | null> {
   try {
+    if (service && await usingCredits(userId, service, override)) return managedText(userId, service);
     const row = await loadAiRow(userId);
     if (!row) return null;
     const provider = providerFor(row);
@@ -75,7 +78,7 @@ export function noKeyResponse() {
     {
       error: 'AI key required',
       message:
-        'Add an API key in Settings to use AI features. You can use Google Gemini, Anthropic Claude, OpenAI or OpenRouter, and choose the model.',
+        'Choose available Context Tokens in Wallet or add an API key in Settings. You can use Google Gemini, Anthropic Claude, OpenAI or OpenRouter, and choose the model.',
       code: 'BYOT_REQUIRED',
     },
     { status: 402 }
@@ -86,6 +89,7 @@ export function noKeyResponse() {
 export function aiErrorResponse(e: unknown, what = 'The AI request failed') {
   const details = e instanceof Error ? e.message : String(e);
   const status = (e as { status?: number })?.status;
+  if (status === 402) return Response.json({ error: details, message: details }, { status: 402 });
   const hint =
     status === 401 || status === 403
       ? 'Your API key was rejected. Check it in Settings.'
@@ -105,6 +109,7 @@ export function imageProviderFor(row: UserAiRow): ImageProvider | null {
 
 /** Provider, key and model for illustrations; null without a key for an image-capable provider or a model. */
 export async function getImageConfig(userId: string): Promise<ImageConfig | null> {
+  if (await usingCredits(userId, 'images')) return managedImage(userId);
   const row = await loadAiRow(userId).catch(() => null);
   if (!row) return null;
   const provider = imageProviderFor(row);

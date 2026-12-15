@@ -1,3 +1,4 @@
+import { usingCredits } from '@/lib/wallet/gateway';
 import { NextRequest, NextResponse } from 'next/server';
 import { getAuthUserId } from '@/lib/api-auth';
 import { isDbAvailable } from '@/lib/db';
@@ -21,8 +22,8 @@ export async function POST(req: NextRequest) {
   if (body.prompt.length > 600_000) return NextResponse.json({ error: 'The prompt is longer than 600,000 characters.' }, { status: 400 });
   const model = typeof body.model === 'string' && /^[\w.:\/-]{1,100}$/.test(body.model) ? body.model : undefined;
 
-  let ai: AiConfig | null = await getAiConfig(userId);
-  if (!ai && model) {
+  let ai: AiConfig | null = await getAiConfig(userId, 'ask');
+  if (!ai && model && !(await usingCredits(userId, 'ask'))) {
     const row = await loadAiRow(userId);
     const provider = row ? providerFor(row) : null;
     const apiKey = row && provider ? keyFor(row, provider) : null;
@@ -40,7 +41,7 @@ export async function POST(req: NextRequest) {
       maxTokens: Math.min(16_000, Math.max(16, Number(body.max_tokens) || 2000)),
       ...(typeof body.temperature === 'number' ? { temperature: Math.min(2, Math.max(0, body.temperature)) } : {}),
     });
-    return NextResponse.json({ text, model: model ?? ai.model, provider: ai.provider });
+    return NextResponse.json({ text, model: ai.managed ? ai.model : model ?? ai.model, provider: ai.provider });
   } catch (e) {
     return aiErrorResponse(e, 'The model did not answer');
   }

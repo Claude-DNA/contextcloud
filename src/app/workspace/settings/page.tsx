@@ -76,6 +76,7 @@ export default function SettingsPage() {
       <Sidebar />
       <main className="flex-1 ml-60 flex flex-col">
         <Header />
+        <a href="/wallet" className="block px-6 py-3 text-sm text-amber-300">Manage balance and AI payment preferences →</a>
     <div className="w-full max-w-xl mx-auto py-10 px-4 space-y-8">
       <div>
         <h1 className="text-2xl font-semibold text-foreground mb-1">{tr("Settings")}</h1>

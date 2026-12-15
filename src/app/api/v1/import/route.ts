@@ -161,7 +161,7 @@ export async function POST(req: NextRequest) {
   if (!userId) {
     return NextResponse.json({ error: 'Authentication required' }, { status: 401 });
   }
-  const ai = await getAiConfig(userId);
+  const ai = await getAiConfig(userId, 'imports');
   if (!ai) return noKeyResponse();
 
   try {

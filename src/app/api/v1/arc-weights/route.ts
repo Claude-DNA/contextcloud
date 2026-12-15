@@ -21,7 +21,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'No events provided' }, { status: 400 });
   }
 
-  const ai = await getAiConfig(userId);
+  const ai = await getAiConfig(userId, 'weights');
   if (!ai) return noKeyResponse();
 
   const eventList = events.map((e, i) => `${i}. ${String(e.text).replace(/\s+/g, ' ').slice(0, 400)}`).join('\n');

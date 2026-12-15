@@ -28,7 +28,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   const proj = (await query('SELECT id, title, description FROM projects WHERE id = $1 AND user_id = $2', [id, userId])).rows[0] as
     | { id: string; title: string; description: string | null } | undefined;
   if (!proj) return NextResponse.json({ error: 'Project not found' }, { status: 404 });
-  const ai = await getAiConfig(userId);
+  const ai = await getAiConfig(userId, 'associations');
   if (!ai) return noKeyResponse();
 
   const body = (await req.json().catch(() => ({}))) as { count?: number; save?: boolean };

@@ -77,7 +77,7 @@ export async function POST(req: NextRequest) {
   if (!userId) return NextResponse.json({ error: 'Authentication required' }, { status: 401 });
   if (!(await isDbAvailable())) return NextResponse.json({ error: 'Database not available' }, { status: 503 });
   await ensureSchema().catch(() => {});
-  const ai = await getAiConfig(userId);
+  const ai = await getAiConfig(userId, 'flows');
   if (!ai) return noKeyResponse();
 
   const { project_id, work = {} } = (await req.json().catch(() => ({}))) as {

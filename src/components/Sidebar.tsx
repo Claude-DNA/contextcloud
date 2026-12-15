@@ -138,6 +138,7 @@ export default function Sidebar() {
       </nav>
 
       {/* Footer */}
+      <Link href="/wallet" className="mx-4 my-2 text-xs text-amber-300">Context Tokens · Wallet</Link>
       <div className="px-3 py-3 border-t border-white/10 space-y-0.5">
         <Link
           href="/drafts"

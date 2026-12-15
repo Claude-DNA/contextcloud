@@ -372,7 +372,7 @@ export async function POST(req: NextRequest) {
   await ensureSchema().catch(() => {});
 
   // Resolve BYOT key (DB is awake now, query will succeed)
-  const ai = await getAiConfig(userId);
+  const ai = await getAiConfig(userId, 'imports');
   if (!ai) return noKeyResponse();
 
   let file: File | null = null;
