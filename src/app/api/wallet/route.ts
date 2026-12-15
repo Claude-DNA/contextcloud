@@ -1,4 +1,5 @@
-import { query } from "@/lib/db";
+import { publicRules, writeKey } from "@/lib/wallet/service-keys";
+import { getClient, query } from "@/lib/db";
 import { wallet, WalletError } from "@/lib/wallet/store";
 import { services, type Service } from "@/lib/wallet/catalog";
 import { available } from "@/lib/wallet/gateway";
@@ -8,12 +9,16 @@ export async function GET(req: Request) {
   try {
     const uid = await owner(req);
     const user = (
-      await query("SELECT email_verified FROM users WHERE id=$1", [uid])
+      await query("SELECT email_verified, ai_keys FROM users WHERE id=$1", [
+        uid,
+      ])
     ).rows[0];
+    const rules = publicRules(user?.ai_keys);
     if (!user?.email_verified)
       return Response.json(
         {
           unverified: true,
+          rules,
           plan: "free",
           included: 0,
           extra: 0,
@@ -29,6 +34,7 @@ export async function GET(req: Request) {
       included: a.included,
       extra: a.extra,
       prefs: a.prefs,
+      rules,
       plan: a.plan,
       until: a.paid_until,
       paused: a.frozen,
@@ -59,28 +65,42 @@ export async function GET(req: Request) {
 export async function POST(req: Request) {
   try {
     const uid = await owner(req);
-    const { service, source } = await req.json();
+    const { service, source, rule } = await req.json();
     if (
       typeof service !== "string" ||
-      (service !== "all" && !Object.hasOwn(services, service)) ||
-      !["ct", "personal"].includes(source)
+      !Object.hasOwn(services, service) ||
+      !["ct", "personal", "remove"].includes(source)
     )
       throw new WalletError("Invalid preference.");
-    if (
-      source === "ct" &&
-      !available()[service === "images" ? "images" : "text"]
-    )
+    const key = service as Service;
+    if (source === "personal" && (!rule || typeof rule !== "object"))
+      throw new WalletError("Choose a provider and model.");
+    if (source === "ct" && !available()[key === "images" ? "images" : "text"])
       throw new WalletError("Managed AI is unavailable.");
-    await wallet(uid, async (a) => {
-      if (service === "all") {
-        for (const k of Object.keys(services) as Service[])
-          if (
-            source === "personal" ||
-            available()[k === "images" ? "images" : "text"]
-          )
-            a.prefs[k] = source;
-      } else a.prefs[service as Service] = source;
-    });
+    const verified = (
+      await query("SELECT email_verified FROM users WHERE id=$1", [uid])
+    ).rows[0]?.email_verified;
+    if (!verified) {
+      if (source === "ct")
+        throw new WalletError("Verify your email to use credits.");
+      const db = await getClient();
+      try {
+        await db.query("BEGIN");
+        await writeKey(db, uid, key, source === "remove" ? null : rule);
+        await db.query("COMMIT");
+      } catch (e) {
+        await db.query("ROLLBACK");
+        throw e;
+      } finally {
+        db.release();
+      }
+    } else {
+      await wallet(uid, async (a, db) => {
+        if (source === "remove") delete a.prefs[key];
+        else a.prefs[key] = source;
+        await writeKey(db, uid, key, source === "personal" ? rule : null);
+      });
+    }
     return Response.json({ ok: true });
   } catch (e) {
     return failure(e);

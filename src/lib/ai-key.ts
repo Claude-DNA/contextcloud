@@ -1,3 +1,4 @@
+import { serviceKey } from './wallet/service-keys';
 import { managedImage, managedText, usingCredits } from './wallet/gateway';
 import type { Service, Source } from './wallet/catalog';
 import { query } from '@/lib/db';
@@ -61,6 +62,8 @@ export async function getAiConfig(userId: string, service?: Service, override?: 
     if (service && await usingCredits(userId, service, override)) return managedText(userId, service);
     const row = await loadAiRow(userId);
     if (!row) return null;
+    const custom = service && serviceKey(row.ai_keys, service);
+    if (custom) return { ...custom, lightModel: custom.model };
     const provider = providerFor(row);
     const apiKey = keyFor(row, provider);
     if (!apiKey) return null;
@@ -112,6 +115,8 @@ export async function getImageConfig(userId: string): Promise<ImageConfig | null
   if (await usingCredits(userId, 'images')) return managedImage(userId);
   const row = await loadAiRow(userId).catch(() => null);
   if (!row) return null;
+  const custom = serviceKey(row.ai_keys, 'images');
+  if (custom && custom.provider !== 'anthropic') return { ...custom, provider: custom.provider };
   const provider = imageProviderFor(row);
   if (!provider) return null;
   const apiKey = keyFor(row, provider);
