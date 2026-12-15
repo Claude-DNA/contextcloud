@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
+import Payments, { type Rules } from "./Payments";
 import { useSession } from "next-auth/react";
 import {
   plans,
@@ -8,12 +9,12 @@ import {
   type Source,
   type Service,
   type Plan,
-  imagePrice,
   maxCharge,
 } from "@/lib/wallet/catalog";
 
 type Summary = {
   unverified?: boolean;
+  rules: Rules;
   included: number;
   extra: number;
   held: number;
@@ -146,9 +147,9 @@ export default function Wallet() {
                 </h2>
                 <p>
                   Studio hasn’t verified{" "}
-                  {session?.user?.email || "the email on this account"}. Your
-                  credit balance and payment preferences will appear after
-                  verification.
+                  {session?.user?.email || "the email on this account"}.
+                  Personal API keys work now. Verify your account for Context
+                  Tokens.
                 </p>
                 <p className="text-sm text-gray-200">
                   Choose Continue with Google on the sign-in page and use the
@@ -253,153 +254,114 @@ export default function Wallet() {
                 </button>
               </section>
             )}
+            <section className={card}>
+              <h2 className="text-xl font-semibold">Subscription plans</h2>
+              <p className="text-sm text-gray-300">
+                Monthly prices in USD.{" "}
+                {w.unverified
+                  ? "Credits require account verification."
+                  : w.paused
+                    ? "Billing is paused for review."
+                    : !w.checkout
+                      ? "Checkout is off. Plan prices are shown for reference."
+                      : ""}
+              </p>
+              <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+                {Object.entries(plans).map(([code, [usd, n]]) => (
+                  <div
+                    key={code}
+                    className={
+                      "min-w-0 rounded-xl border p-3 space-y-2 " +
+                      (w.plan === code
+                        ? "border-emerald-400/60 bg-emerald-400/5"
+                        : "border-white/10")
+                    }
+                  >
+                    <h3 className="capitalize text-sm font-medium">{code}</h3>
+                    <p className="text-xl font-semibold">
+                      ${usd}
+                      <span className="text-xs font-normal text-gray-400">
+                        {" "}
+                        / mo
+                      </span>
+                    </p>
+                    <p className="text-sm">{n.toLocaleString()} CT</p>
+                    {code === w.plan ? (
+                      <p className="text-xs text-emerald-300">Current plan</p>
+                    ) : (
+                      code !== "free" &&
+                      w.checkout &&
+                      !w.active &&
+                      !w.paused &&
+                      !w.unverified && (
+                        <button
+                          className={btn}
+                          disabled={busy}
+                          onClick={() => checkout(code)}
+                        >
+                          Subscribe
+                        </button>
+                      )
+                    )}
+                  </div>
+                ))}
+              </div>
+              {w.customer && w.checkout && !w.paused && (
+                <button
+                  className={link}
+                  disabled={busy}
+                  onClick={() => checkout("portal")}
+                >
+                  Manage billing or cancel
+                </button>
+              )}
+            </section>
+            <Payments
+              rules={w.rules ?? {}}
+              prefs={w.prefs}
+              available={
+                w.paused ? { text: false, images: false } : w.available
+              }
+              busy={busy}
+              save={async (body) => {
+                lock(true);
+                error("");
+                announce("");
+                try {
+                  await call("", body);
+                  await refresh();
+                } finally {
+                  lock(false);
+                }
+              }}
+            />
+            {w.checkout && !w.paused && !w.unverified && (
+              <section className={card}>
+                <h2 className="text-xl font-semibold">Add credits</h2>
+                <p className="text-sm text-gray-300">
+                  One-time purchase in USD. Base rate of 1,000 CT per dollar.
+                </p>
+                <div className="flex gap-2 flex-wrap">
+                  {Object.entries(packs).map(([code, n]) => (
+                    <button
+                      key={code}
+                      className={btn}
+                      disabled={busy}
+                      onClick={() => checkout(code)}
+                    >
+                      ${code} · {n.toLocaleString()} CT
+                    </button>
+                  ))}
+                </div>
+              </section>
+            )}
             {!w.unverified && (
               <>
                 <section className={card}>
-                  <h2 className="text-xl font-semibold">
-                    AI payment preferences
-                  </h2>
-                  <p className="text-sm text-gray-300">
-                    Your key uses your provider account and costs 0 CT.{" "}
-                    <a href="/workspace/settings" className={link}>
-                      Configure keys and models
-                    </a>
-                    . No automatic fallback or automatic top-ups.
-                  </p>
-                  <p className="text-sm text-gray-300">
-                    Managed text uses GPT-5.4 mini at 1.875 CT per 1,000 input
-                    tokens and 11.25 CT per 1,000 output tokens, rounded up per
-                    call. A temporary hold covers up to {maxCharge} CT per call.
-                    Images cost {imagePrice} CT each. Some tasks require
-                    multiple calls.
-                  </p>
-                  {!w.available.text && (
-                    <p className="text-sm text-amber-200">
-                      Managed text is awaiting provider configuration.
-                    </p>
-                  )}
-                  <div className="flex flex-wrap gap-3">
-                    {(["ct", "personal"] as const).map((source) => (
-                      <button
-                        className={btn}
-                        key={source}
-                        disabled={
-                          w.unverified ||
-                          busy ||
-                          (source === "ct" && !w.available.text)
-                        }
-                        onClick={() =>
-                          run(async () => {
-                            await call("", { service: "all", source });
-                            await refresh();
-                            announce(
-                              source === "personal"
-                                ? "All services use your own keys."
-                                : "Available services now use Context Tokens.",
-                            );
-                          })
-                        }
-                      >
-                        {source === "ct"
-                          ? "Use CT for all available services"
-                          : "Use my keys everywhere"}
-                      </button>
-                    ))}
-                  </div>
-                  {Object.entries(services).map(([k, label]) => {
-                    const service = k as Service;
-                    return (
-                      <label
-                        key={k}
-                        className="flex justify-between items-center gap-2 border-t border-white/10 pt-3 text-sm"
-                      >
-                        {label}
-                        <select
-                          disabled={busy || w.unverified}
-                          className="bg-zinc-800 rounded-lg p-2"
-                          value={w.prefs[service] ?? "personal"}
-                          onChange={(e) => {
-                            const source = e.target.value;
-                            void run(async () => {
-                              await call("", { source, service });
-                              await refresh();
-                              announce(label + " preference saved.");
-                            });
-                          }}
-                        >
-                          <option value="personal">My API key</option>
-                          <option
-                            disabled={
-                              !w.available[k === "images" ? "images" : "text"]
-                            }
-                            value="ct"
-                          >
-                            Context Tokens
-                          </option>
-                        </select>
-                      </label>
-                    );
-                  })}
-                </section>
-                <section className={card}>
-                  <h2 className="text-xl font-semibold">Add credits</h2>
-                  <p className="text-sm text-gray-300">
-                    One-time purchase in USD. Base rate of 1,000 CT per dollar.{" "}
-                    {w.checkout ? "" : "Checkout is currently unavailable."}
-                  </p>
-                  <div className="flex gap-2 flex-wrap">
-                    {Object.entries(packs).map(([code, n]) => (
-                      <button
-                        key={code}
-                        className={btn}
-                        disabled={busy || !w.checkout || w.paused}
-                        onClick={() => checkout(code)}
-                      >
-                        ${code} · {n.toLocaleString()} CT
-                      </button>
-                    ))}
-                  </div>
-                </section>
-                <section className={card}>
-                  <h2 className="text-xl font-semibold">
-                    Monthly credit plans
-                  </h2>
-                  <div className="grid sm:grid-cols-2 gap-3">
-                    {Object.entries(plans).map(([code, [usd, n]]) => (
-                      <div key={code} className={card}>
-                        <h3 className="capitalize">
-                          {code} · ${usd}/mo
-                        </h3>
-                        <p>{n.toLocaleString()} CT per month</p>
-                        {code === w.plan ? (
-                          <p className="text-emerald-300">Current plan</p>
-                        ) : (
-                          code !== "free" &&
-                          !w.active && (
-                            <button
-                              className={btn}
-                              disabled={!w.checkout || busy || w.paused}
-                              onClick={() => checkout(code)}
-                            >
-                              Subscribe
-                            </button>
-                          )
-                        )}
-                      </div>
-                    ))}
-                  </div>
-                  {w.customer && (
-                    <button
-                      className={link}
-                      disabled={busy || !w.checkout}
-                      onClick={() => checkout("portal")}
-                    >
-                      Manage billing or cancel
-                    </button>
-                  )}
-                </section>
-                <section className={card}>
                   <h2 className="text-xl font-semibold">Recent activity</h2>
+                  {!w.history.length && (
+                    <p className="text-sm text-gray-400">No activity yet.</p>
+                  )}
                   {w.history.map((h, i) => (
                     <div key={i} className="flex items-center gap-3 text-sm">
                       <time className="text-gray-400">
