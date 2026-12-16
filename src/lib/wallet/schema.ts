@@ -1,3 +1,6 @@
+// Studio keeps only ct_wallet.prefs (which source pays for each service).
+// Balances, plans, holds and payments moved to ConteXtube (contextube.ai/api/billing); the other
+// columns and tables here are retired but kept, since a ledger is never dropped.
 export const walletSchema = `
 CREATE TABLE IF NOT EXISTS ct_wallet(
  uid text PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
