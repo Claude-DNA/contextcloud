@@ -1,83 +1,103 @@
-import { it, expect, describe, beforeAll, afterAll, vi } from "vitest";
+import { it, expect, describe, beforeAll, afterAll, afterEach, vi } from "vitest";
+import { createHmac } from "node:crypto";
 import { PGlite } from "@electric-sql/pglite";
-import { locked, reserve, settle } from "./store";
+
+const mocks = vi.hoisted(() => ({ query: vi.fn() }));
+vi.mock("../db", () => ({ query: mocks.query, getClient: vi.fn() }));
+vi.mock("../migrations", () => ({ ensureSchema: async () => {} }));
+
 import { walletSchema } from "./schema";
-import { payment, offer, stripe } from "./stripe";
+import { billing } from "./billing";
+import { metered, setPref } from "./store";
 import { price } from "./catalog";
-import type { PoolClient } from "pg";
 import { usingCredits } from "./gateway";
 
 const db = new PGlite();
-const tx = (fn: Parameters<typeof locked>[2], uid = "u") =>
-  db.transaction((t) => locked(t as unknown as PoolClient, uid, fn));
-const read = () => tx(async (a) => [a.included, a.extra]);
 beforeAll(async () => {
   await db.exec(
-    "create table users(id text primary key,email_verified boolean);insert into users values ('u',true),('v',false),('z',true);" +
+    "create table users(id text primary key,email_verified boolean);insert into users values ('u',true),('v',false);" +
       walletSchema,
   );
+  mocks.query.mockImplementation((sql: string, params: unknown[]) => db.query(sql, params));
 }, 30000);
 afterAll(async () => {
   await db.close();
 });
-describe("shared wallet", () => {
-  it("issues one welcome grant per verified account", async () => {
-    expect(await read()).toEqual([500, 1000]);
-    expect(await read()).toEqual([500, 1000]);
-    await expect(tx(async () => {}, "v")).rejects.toThrow(/Verify/);
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+});
+
+type Call = { path: string; body: Record<string, unknown>; headers: Record<string, string> };
+function fakeContextube(reply: (c: Call) => [number, object]) {
+  const calls: Call[] = [];
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url: string, init: RequestInit) => {
+      const c = {
+        path: new URL(url).pathname,
+        body: JSON.parse(String(init.body)),
+        headers: init.headers as Record<string, string>,
+      };
+      calls.push(c);
+      const [status, body] = reply(c);
+      return new Response(JSON.stringify(body), { status });
+    }),
+  );
+  return calls;
+}
+
+describe("ConteXtube billing client", () => {
+  it("signs with the key derived from the publish secret, as ConteXtube expects", async () => {
+    vi.stubEnv("CONTEXTUBE_PUBLISH_KEY", "studio-publish-secret-0123456789");
+    vi.stubEnv("CONTEXTUBE_URL", "https://ct.example/");
+    const calls = fakeContextube(() => [200, { included: 1 }]);
+    expect(await billing("account", { uid: "u", verified: true })).toEqual({ included: 1 });
+    const [c] = calls;
+    expect(c.path).toBe("/api/billing/account");
+    const key = createHmac("sha256", "studio-publish-secret-0123456789")
+      .update("context-billing-v1")
+      .digest();
+    const text = JSON.stringify({ uid: "u", verified: true });
+    expect(c.headers["x-ct-signature"]).toBe(
+      createHmac("sha256", key).update(c.headers["x-ct-time"] + "." + text).digest("hex"),
+    );
   });
-  it("reserves once, refuses overspend, refunds and settles across services", async () => {
-    await tx(reserve("entry", 650, "r"));
-    expect(await read()).toEqual([0, 850]);
-    await expect(tx(reserve("chat", 900, "t"))).rejects.toThrow(/Insufficient/);
-    await expect(tx(settle("r", 10), "z")).rejects.toThrow();
-    await tx(settle("r", 20));
-    expect(await read()).toEqual([480, 1000]);
-    await expect(tx(settle("r", 20))).rejects.toThrow();
-    await tx(reserve("chat", 700, "x"));
-    await tx(settle("x", 0));
-    expect(await read()).toEqual([480, 1000]);
+  it("refuses without a key and turns refusals into messages", async () => {
+    vi.stubEnv("CONTEXTUBE_PUBLISH_KEY", "");
+    await expect(billing("account", { uid: "u" })).rejects.toThrow(/not set up/);
+    vi.stubEnv("CONTEXTUBE_PUBLISH_KEY", "studio-publish-secret-0123456789");
+    fakeContextube(() => [402, { error: "Insufficient available CT" }]);
+    await expect(billing("reserve", { uid: "u" })).rejects.toThrow(/Insufficient/);
   });
-  it("checks cents and customer, deduplicates payments and renewals", async () => {
-    await tx(async (a) => {
-      a.customer = "cus1";
-    });
-    await expect(tx(payment("p", "25", 1, "cus1"))).rejects.toThrow();
-    await expect(tx(payment("p", "25", 2500, "wrong"))).rejects.toThrow();
-    for (let i = 0; i < 2; i++) await tx(payment("p", "25", 2500, "cus1"));
-    expect(await read()).toEqual([480, 27250]);
-    const sub = { id: "sub", end: Math.floor(Date.now() / 1000) + 86400 };
-    await tx(payment("inv", "creator", 900, "cus1", sub));
-    await tx(reserve("engine", 200, "e"));
-    await tx(settle("e", 100));
-    await tx(payment("inv", "creator", 900, "cus1", sub));
-    expect(await read()).toEqual([5900, 27250]);
+  it("reserves, charges the actual cost, and charges nothing when the job fails", async () => {
+    vi.stubEnv("CONTEXTUBE_PUBLISH_KEY", "studio-publish-secret-0123456789");
+    const calls = fakeContextube(() => [200, { ok: true }]);
+    expect(await metered("u", "chat", 300, async () => ({ result: "done", cost: 999 }))).toBe("done");
+    expect(calls.map((c) => c.path.split("/").pop())).toEqual(["reserve", "settle"]);
+    expect(calls[0].body).toMatchObject({ uid: "u", service: "chat", limit: 300, verified: true });
+    expect(calls[1].body).toMatchObject({ ref: calls[0].body.ref, cost: 300 });
+    calls.length = 0;
+    await expect(
+      metered("u", "chat", 300, async () => {
+        throw Error("provider down");
+      }),
+    ).rejects.toThrow(/provider down/);
+    expect(calls[1].body.cost).toBe(0);
+    await expect(metered("v", "chat", 300, async () => ({ result: 1, cost: 1 }))).rejects.toThrow(/Verify/);
   });
-  it("pins pricing and explicit key choices", async () => {
+  it("keeps each service's payment choice in Studio", async () => {
+    const tx = { query: mocks.query };
+    await setPref(tx as never, "u", "chat", "ct");
+    await setPref(tx as never, "u", "entry", "personal");
+    expect(await usingCredits("u", "chat")).toBe(true);
+    expect(await usingCredits("u", "entry")).toBe(false);
+    await setPref(tx as never, "u", "chat", "remove");
+    expect(await usingCredits("u", "chat")).toBe(false);
+    expect(await usingCredits("u", "chat", "ct")).toBe(true);
+  });
+  it("pins pricing", () => {
     expect(price(2000, 2000)).toBe(27);
     expect(() => price(-1, 2)).toThrow();
-    expect(() => offer("unknown")).toThrow();
-    expect(await usingCredits("u", "entry", "personal")).toBe(false);
-    expect(await usingCredits("u", "entry", "ct")).toBe(true);
-  });
-  it("rejects unsigned or tampered Stripe payloads", () => {
-    vi.stubEnv("CT_STRIPE_KEY", "sk_test_mock");
-    vi.stubEnv("CT_WEBHOOK_SECRET", "whsec_mock");
-    const hook = stripe().webhooks;
-    const payload = JSON.stringify({
-      id: "evt",
-      type: "payment_intent.succeeded",
-    });
-    const signature = hook.generateTestHeaderString({
-      payload,
-      secret: "whsec_mock",
-    });
-    expect(hook.constructEvent(payload, signature, "whsec_mock").id).toBe(
-      "evt",
-    );
-    expect(() =>
-      hook.constructEvent(payload + " ", signature, "whsec_mock"),
-    ).toThrow();
-    vi.unstubAllEnvs();
   });
 });

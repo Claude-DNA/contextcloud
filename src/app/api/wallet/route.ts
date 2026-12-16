@@ -1,17 +1,19 @@
 import { publicRules, writeKey } from "@/lib/wallet/service-keys";
 import { getClient, query } from "@/lib/db";
-import { wallet, WalletError } from "@/lib/wallet/store";
+import { setPref, WalletError } from "@/lib/wallet/store";
+import { billing } from "@/lib/wallet/billing";
 import { services, type Service } from "@/lib/wallet/catalog";
 import { available } from "@/lib/wallet/gateway";
 import { owner, failure } from "@/lib/wallet/session";
-import { enabled } from "@/lib/wallet/stripe";
+const noStore = { headers: { "Cache-Control": "private, no-store" } };
 export async function GET(req: Request) {
   try {
     const uid = await owner(req);
     const user = (
-      await query("SELECT email_verified, ai_keys FROM users WHERE id=$1", [
-        uid,
-      ])
+      await query(
+        "SELECT u.email_verified, u.ai_keys, w.prefs FROM users u LEFT JOIN ct_wallet w ON w.uid=u.id WHERE u.id=$1",
+        [uid],
+      )
     ).rows[0];
     const rules = publicRules(user?.ai_keys);
     if (!user?.email_verified)
@@ -28,36 +30,14 @@ export async function GET(req: Request) {
           history: [],
           checkout: false,
         },
-        { headers: { "Cache-Control": "private, no-store" } },
+        noStore,
       );
-    const result = await wallet(uid, async (a, db) => ({
-      included: a.included,
-      extra: a.extra,
-      prefs: a.prefs,
-      rules,
-      plan: a.plan,
-      until: a.paid_until,
-      paused: a.frozen,
-      active: !!a.subscription,
-      customer: !!a.customer,
-      available: available(),
-      checkout: enabled(),
-      held: (
-        await db.query(
-          "SELECT coalesce(sum(allowance+extra),0)::int AS total FROM ct_holds WHERE uid=$1",
-          [uid],
-        )
-      ).rows[0].total,
-      history: (
-        await db.query(
-          "SELECT label,amount,created FROM ct_ledger WHERE uid=$1 ORDER BY id DESC LIMIT 50",
-          [uid],
-        )
-      ).rows,
-    }));
-    return Response.json(result, {
-      headers: { "Cache-Control": "private, no-store" },
-    });
+    // Balance, plan, holds, history and whether checkout is on come from ConteXtube.
+    const account = await billing("account", { uid, verified: true });
+    return Response.json(
+      { ...account, prefs: user.prefs ?? {}, rules, available: available() },
+      noStore,
+    );
   } catch (e) {
     return failure(e);
   }
@@ -80,26 +60,19 @@ export async function POST(req: Request) {
     const verified = (
       await query("SELECT email_verified FROM users WHERE id=$1", [uid])
     ).rows[0]?.email_verified;
-    if (!verified) {
-      if (source === "ct")
-        throw new WalletError("Verify your email to use credits.");
-      const db = await getClient();
-      try {
-        await db.query("BEGIN");
-        await writeKey(db, uid, key, source === "remove" ? null : rule);
-        await db.query("COMMIT");
-      } catch (e) {
-        await db.query("ROLLBACK");
-        throw e;
-      } finally {
-        db.release();
-      }
-    } else {
-      await wallet(uid, async (a, db) => {
-        if (source === "remove") delete a.prefs[key];
-        else a.prefs[key] = source;
-        await writeKey(db, uid, key, source === "personal" ? rule : null);
-      });
+    if (!verified && source === "ct")
+      throw new WalletError("Verify your email to use credits.");
+    const db = await getClient();
+    try {
+      await db.query("BEGIN");
+      if (verified) await setPref(db, uid, key, source);
+      await writeKey(db, uid, key, source === "personal" ? rule : null);
+      await db.query("COMMIT");
+    } catch (e) {
+      await db.query("ROLLBACK");
+      throw e;
+    } finally {
+      db.release();
     }
     return Response.json({ ok: true });
   } catch (e) {
