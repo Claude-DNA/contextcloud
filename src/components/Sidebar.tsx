@@ -3,6 +3,7 @@
 import { tr } from '@/i18n/client';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
+import { useState } from 'react';
 
 interface NavItem {
   label: string;
@@ -46,6 +47,7 @@ function SectionLabel({ children }: { children: React.ReactNode }) {
 
 export default function Sidebar() {
   const pathname = usePathname();
+  const [mobileOpen, setMobileOpen] = useState(false);
 
   const isActive = (href: string) =>
     href === '/'
@@ -62,7 +64,16 @@ export default function Sidebar() {
     }`;
 
   return (
-    <aside className="fixed left-0 top-0 h-full w-60 bg-sidebar-bg text-sidebar-fg flex flex-col z-30">
+    <>
+      <button type="button" aria-label={mobileOpen ? 'Close navigation' : 'Open navigation'} aria-expanded={mobileOpen} aria-controls="studio-navigation"
+        onClick={() => setMobileOpen(v => !v)}
+        className="md:hidden fixed top-2 left-2 z-50 flex h-10 w-10 items-center justify-center rounded-lg bg-sidebar-bg text-white shadow">
+        {mobileOpen ? <span aria-hidden className="text-xl">×</span> : <svg aria-hidden viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2" className="w-5 h-5"><path d="M3 6h18M3 12h18M3 18h18" /></svg>}
+      </button>
+      {mobileOpen && <div className="fixed inset-0 bg-black/40 z-30 md:hidden" aria-hidden="true" onClick={() => setMobileOpen(false)} />}
+      <aside id="studio-navigation" className={`studio-sidebar fixed left-0 top-0 h-full w-60 bg-sidebar-bg text-sidebar-fg flex-col z-40 ${mobileOpen ? 'flex' : 'hidden md:flex'}`}
+        onClick={event => { if (event.target instanceof Element && event.target.closest('a')) setMobileOpen(false); }}
+        onKeyDown={event => { if (event.key === 'Escape') setMobileOpen(false); }}>
       {/* Logo */}
       <div className="px-5 py-5 border-b border-white/10">
         <Link href="/workspace/arc-cloud" className="flex items-center gap-2">
@@ -167,6 +178,7 @@ export default function Sidebar() {
           <ExternalIcon className="w-3 h-3" />{tr("contextube.ai")}</a>
       </div>
     </aside>
+    </>
   );
 }
 

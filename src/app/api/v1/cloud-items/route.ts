@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getAuthUserId } from '@/lib/api-auth';
 import { query, isDbAvailable } from '@/lib/db';
 import { ensureSchema } from '@/lib/migrations';
+import { isUuid } from '@/lib/uuid';
 
 const VALID_TYPES = ['characters', 'references', 'scenes', 'world', 'ideas', 'arc'] as const;
 type CloudType = typeof VALID_TYPES[number];
@@ -59,13 +60,18 @@ export async function POST(req: NextRequest) {
   if (!cloud_type || !VALID_TYPES.includes(cloud_type)) {
     return NextResponse.json({ error: 'Invalid cloud type' }, { status: 400 });
   }
-  if (!title?.trim()) {
+  if (typeof title !== 'string' || !title.trim()) {
     return NextResponse.json({ error: 'Title is required' }, { status: 400 });
+  }
+  if (project_id) {
+    if (!isUuid(project_id)) return NextResponse.json({ error: 'Invalid project_id' }, { status: 400 });
+    const own = await query('SELECT id FROM projects WHERE id = $1 AND user_id = $2', [project_id, userId]);
+    if (!own.rows.length) return NextResponse.json({ error: 'Project not found' }, { status: 404 });
   }
 
   const maxRes = await query(
-    'SELECT COALESCE(MAX(sort_order), -1) + 1 AS next_order FROM cloud_items WHERE user_id = $1 AND cloud_type = $2',
-    [userId, cloud_type]
+    'SELECT COALESCE(MAX(sort_order), -1) + 1 AS next_order FROM cloud_items WHERE user_id = $1 AND cloud_type = $2 AND project_id IS NOT DISTINCT FROM $3::uuid',
+    [userId, cloud_type, project_id || null]
   );
   const nextOrder = maxRes.rows[0]?.next_order ?? 0;
 
@@ -93,9 +99,14 @@ export async function DELETE(req: NextRequest) {
   if (!cloudType || !VALID_TYPES.includes(cloudType)) {
     return NextResponse.json({ error: 'Invalid cloud type' }, { status: 400 });
   }
-  const res = await query(
-    'DELETE FROM cloud_items WHERE user_id=$1 AND cloud_type=$2',
-    [userId, cloudType]
-  );
+  const projectId = req.nextUrl.searchParams.get('project_id');
+  if (projectId && projectId !== 'unassigned' && !isUuid(projectId)) {
+    return NextResponse.json({ error: 'Invalid project_id' }, { status: 400 });
+  }
+  const params: unknown[] = [userId, cloudType];
+  let scope = '';
+  if (projectId === 'unassigned') scope = ' AND project_id IS NULL';
+  else if (projectId) { scope = ' AND project_id = $3'; params.push(projectId); }
+  const res = await query('DELETE FROM cloud_items WHERE user_id=$1 AND cloud_type=$2' + scope, params);
   return NextResponse.json({ ok: true, deleted: res.rowCount ?? 0 });
 }

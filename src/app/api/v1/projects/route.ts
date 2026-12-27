@@ -23,7 +23,7 @@ export async function GET(req: NextRequest) {
      LEFT JOIN (
        SELECT project_id, COUNT(*) AS item_count
        FROM cloud_items
-       WHERE project_id IS NOT NULL
+       WHERE project_id IS NOT NULL AND user_id = $1
        GROUP BY project_id
      ) c ON c.project_id = p.id
      WHERE p.user_id = $1

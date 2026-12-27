@@ -1,6 +1,7 @@
 'use client';
 
-import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
+import { useSession } from 'next-auth/react';
 
 interface Project {
   id: string;
@@ -34,8 +35,12 @@ const ProjectContext = createContext<ProjectContextValue>({
 const LS_KEY = 'cc_active_project_id';
 
 export function ProjectProvider({ children }: { children: React.ReactNode }) {
+  const { status, data: session } = useSession();
+  const owner = session?.user?.id ?? null;
+  const refreshSequence = useRef(0);
   const [activeProjectId, setActiveProjectIdState] = useState<string | null>(null);
-  const [projects, setProjects] = useState<Project[]>([]);
+  const [accountProjects, setAccountProjects] = useState<{ owner: string; items: Project[] } | null>(null);
+  const projects = accountProjects && accountProjects.owner === owner ? accountProjects.items : [];
   const [projectReady, setProjectReady] = useState(false);
 
   // Load from localStorage on mount
@@ -59,19 +64,29 @@ export function ProjectProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const refreshProjects = useCallback(async () => {
+    if (!owner) return;
+    const sequence = ++refreshSequence.current;
     try {
       const res = await fetch('/api/v1/projects');
       if (res.ok) {
         const data = await res.json();
-        setProjects(data.projects || []);
+        const fresh: Project[] = data.projects || [];
+        if (sequence !== refreshSequence.current) return;
+        setAccountProjects({ owner, items: fresh });
+        setActiveProjectIdState(current => {
+          if (!current || fresh.some(p => p.id === current)) return current;
+          try { localStorage.removeItem(LS_KEY); } catch { /* ignore */ }
+          return null;
+        });
       }
     } catch { /* ignore */ }
-  }, []);
+  }, [owner]);
 
-  // Fetch projects on mount
+  // Fetch on account changes and invalidate a preceding account's requests.
   useEffect(() => {
-    refreshProjects();
-  }, [refreshProjects]);
+    if (status === 'authenticated') void refreshProjects();
+    return () => { refreshSequence.current++; };
+  }, [refreshProjects, status]);
 
   return (
     <ProjectContext.Provider value={{ activeProjectId, projectReady, setActiveProjectId, projects, refreshProjects }}>

@@ -3,6 +3,7 @@
 import { tr } from '@/i18n/client';
 import { useRef, useState } from 'react';
 import { useProject } from '@/context/ProjectContext';
+import { MAX_CLOUD_FILE_BYTES } from '@/lib/cloud-file';
 
 /**
  * "Save cloud file" downloads the selected project's whole cloud as one .cloud.json file;
@@ -18,7 +19,7 @@ export default function CloudFileButtons() {
     setBusy(true);
     setMessage(null);
     try {
-      if (file.size > 8_000_000) throw new Error('This file is larger than 8 MB, so it is not a cloud file.');
+      if (file.size > MAX_CLOUD_FILE_BYTES) throw new Error('This file is larger than 8 MB, so it is not a cloud file.');
       const res = await fetch('/api/v1/import/cloud-file', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: await file.text() });
       const d = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(d.error || 'The file could not be opened.');

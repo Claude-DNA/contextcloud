@@ -21,6 +21,7 @@ export default function Header() {
   const [showNewModal, setShowNewModal] = useState(false);
   const [newTitle, setNewTitle] = useState('');
   const [creating, setCreating] = useState(false);
+  const [createError, setCreateError] = useState<string | null>(null);
   const [showClearModal, setShowClearModal] = useState(false);
   const [clearConfirmText, setClearConfirmText] = useState('');
   const [clearing, setClearing] = useState(false);
@@ -42,8 +43,9 @@ export default function Header() {
   }, [dropdownOpen]);
 
   const handleCreate = async () => {
-    if (!newTitle.trim()) return;
+    if (!newTitle.trim() || creating) return;
     setCreating(true);
+    setCreateError(null);
     try {
       const res = await fetch('/api/v1/projects', {
         method: 'POST',
@@ -56,8 +58,11 @@ export default function Header() {
         setActiveProjectId(data.project.id);
         setNewTitle('');
         setShowNewModal(false);
+      } else {
+        const data = await res.json().catch(() => ({}));
+        setCreateError(data.error || tr("Something went wrong."));
       }
-    } catch { /* ignore */ }
+    } catch { setCreateError(tr("Something went wrong.")); }
     setCreating(false);
   };
 
@@ -90,14 +95,15 @@ export default function Header() {
 
   return (
     <>
-      <header className="h-14 border-b border-border flex items-center justify-between px-6 bg-card-bg">
+      <header className="h-14 border-b border-border flex items-center justify-between gap-2 px-3 md:px-6 bg-card-bg">
         {/* Project switcher */}
         <div className="relative" ref={dropdownRef}>
           <button
+            disabled={status !== 'authenticated'}
             onClick={() => setDropdownOpen(!dropdownOpen)}
             className="flex items-center gap-2 text-sm text-foreground hover:bg-gray-50 px-3 py-1.5 rounded-lg transition-colors"
           >
-            <span className="font-medium truncate max-w-[200px]">
+            <span className="font-medium truncate max-w-[95px] sm:max-w-[200px]">
               {activeProject ? activeProject.title : tr("All Projects")}
             </span>
             <svg className={`w-3.5 h-3.5 text-muted transition-transform ${dropdownOpen ? 'rotate-180' : ''}`} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
@@ -125,7 +131,7 @@ export default function Header() {
               </div>
               <div className="border-t border-border">
                 <button
-                  onClick={() => { setDropdownOpen(false); setShowNewModal(true); }}
+                  onClick={() => { setDropdownOpen(false); setCreateError(null); setShowNewModal(true); }}
                   className="w-full text-left px-4 py-2 text-sm text-accent hover:bg-gray-50 transition-colors font-medium"
                 >{tr("+ New Project")}</button>
                 <button
@@ -139,7 +145,7 @@ export default function Header() {
           )}
         </div>
 
-        <div className="flex items-center gap-4">
+        <div className="flex items-center gap-2 sm:gap-4">
           <button
             onClick={switchLanguage}
             className="text-xs text-muted hover:text-foreground transition-colors"
@@ -150,7 +156,7 @@ export default function Header() {
             <div className="w-8 h-8 rounded-full bg-gray-200 animate-pulse" />
           ) : session?.user ? (
             <div className="flex items-center gap-3">
-              <span className="text-sm text-foreground/70">{session.user.name || session.user.email}</span>
+              <span className="hidden sm:inline text-sm text-foreground/70 truncate max-w-40">{session.user.name || session.user.email}</span>
               {session.user.image ? (
                 <img
                   src={session.user.image}
@@ -189,6 +195,7 @@ export default function Header() {
               placeholder={tr("Project title...")}
               className="w-full border border-border rounded-lg px-3 py-2 text-sm text-foreground placeholder-muted focus:outline-none focus:ring-2 focus:ring-accent/30 focus:border-accent transition-colors bg-white"
             />
+            {createError && <p role="alert" className="text-sm text-red-600 mt-2">{createError}</p>}
             <div className="flex gap-2 mt-4 justify-end">
               <button
                 onClick={() => { setShowNewModal(false); setNewTitle(''); }}

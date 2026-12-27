@@ -996,21 +996,34 @@ export default function VisualCanvas() {
 
   // ── Cloud sync: debounced PATCH back to cloud_items ─────────────────────────
   // Works for ANY cloud_ prefixed node in ANY mode (scene or standalone).
-  const flushSync = useCallback((): number => {
-    const pending = { ...pendingSyncRef.current };
-    pendingSyncRef.current = {};
-    const entries = Object.entries(pending);
-    if (!entries.length) return 0;
-    Promise.all(
-      entries.map(([itemId, changes]) =>
-        fetch(`/api/v1/cloud-items/${itemId}`, {
+  const syncQueueRef = useRef<Promise<unknown>>(Promise.resolve());
+  const flushSync = useCallback((): Promise<{ synced: number; failed: number }> => {
+    // Serialize debounced and manual saves so Make a flow never races pending cloud edits.
+    const task = syncQueueRef.current.then(async () => {
+      const pending = pendingSyncRef.current;
+      pendingSyncRef.current = {};
+      const entries = Object.entries(pending);
+      const outcomes = await Promise.allSettled(entries.map(async ([itemId, changes]) => {
+        const res = await fetch(`/api/v1/cloud-items/${itemId}`, {
           method: 'PATCH',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(changes),
-        })
-      )
-    ).catch(() => showToast(tr("Some cloud syncs failed")));
-    return entries.length;
+        });
+        if (!res.ok) throw new Error('Cloud sync rejected');
+      }));
+      let failed = 0;
+      outcomes.forEach((result, i) => {
+        if (result.status !== 'rejected') return;
+        failed++;
+        const [itemId, changes] = entries[i];
+        // Preserve unsaved changes, without overwriting any newer edits made while the request ran.
+        pendingSyncRef.current[itemId] = { ...changes, ...pendingSyncRef.current[itemId] };
+      });
+      if (failed) showToast(tr("Some cloud syncs failed"));
+      return { synced: entries.length - failed, failed };
+    });
+    syncQueueRef.current = task.catch(() => {});
+    return task;
   }, [showToast]);
 
   const scheduleSyncForNode = useCallback(
@@ -1022,7 +1035,7 @@ export default function VisualCanvas() {
         [field]: value,
       };
       if (syncTimerRef.current) clearTimeout(syncTimerRef.current);
-      syncTimerRef.current = setTimeout(flushSync, 1000);
+      syncTimerRef.current = setTimeout(() => { void flushSync(); }, 1000);
     },
     [flushSync]
   );
@@ -1097,12 +1110,12 @@ export default function VisualCanvas() {
 
   // ── Save: flush cloud sync first, then persist draft ───────────────────────
   const save = useCallback(async (graph?: { nodes: Node[]; edges: Edge[]; quiet?: boolean; title?: string }) => {
-    if (!session) return;
+    if (!session) return false;
     setSaving(true);
-    const synced = flushSync();
     try {
+      const { synced, failed } = await flushSync();
       const cleanNodes = cleanNodesForSave(graph?.nodes ?? nodes);
-      const method = draftId ? tr("PUT") : tr("POST");
+      const method = draftId ? 'PUT' : 'POST';
       const body = {
         ...(draftId ? { id: draftId } : {}),
         title: graph?.title ?? title,
@@ -1116,32 +1129,40 @@ export default function VisualCanvas() {
         body: JSON.stringify(body),
       });
       const data = await res.json();
-      if (!res.ok) { showToast(data.error || tr("Save failed")); return; }
+      if (!res.ok) { showToast(data.error || tr("Save failed")); return false; }
       if (!draftId && data.draft?.id) setDraftId(data.draft.id);
+      if (failed) {
+        showToast(tr("Some cloud syncs failed"));
+        return false;
+      }
       if (!graph?.quiet) showToast(
         synced > 0
           ? tr("Saved! ({synced} cloud item{value} synced)", { synced: synced, value: synced > 1 ? 's' : '' })
           : tr("Saved!")
       );
+      return true;
     } catch {
       showToast(tr("Save failed"));
+      return false;
+    } finally {
+      setSaving(false);
     }
-    setSaving(false);
   }, [session, draftId, title, nodes, edges, showToast, cleanNodesForSave, flushSync]);
   const saveRef = useRef(save);
   useEffect(() => { saveRef.current = save; }, [save]);
 
   // ── Working copy: the graph is kept in this browser per project, so leaving the editor never loses it ──
-  const cacheKey = `contextcloud_graph:${activeProjectId ?? 'none'}`;
+  const cacheKey = `contextcloud_graph:${session?.user?.id ?? 'guest'}:${activeProjectId ?? 'none'}`;
+  const legacyKey = activeProjectId && projects.some(p => p.id === activeProjectId) ? `contextcloud_graph:${activeProjectId}` : null;
   const cacheOwner = useRef<string | null>(null); // the project key the canvas currently belongs to
   useEffect(() => {
-    if (!projectReady || cacheOwner.current === cacheKey) return;
+    if (!projectReady || !session?.user?.id || (activeProjectId && !projects.some(p => p.id === activeProjectId)) || cacheOwner.current === cacheKey) return;
     const switching = cacheOwner.current !== null;
     cacheOwner.current = cacheKey;
     // A scene, an upload or a draft opened on purpose takes the canvas; the working copy waits.
     if (sceneId || searchParams.get('upload') === '1') return;
     try {
-      const cached = JSON.parse(localStorage.getItem(cacheKey) || 'null') as { title?: string; draftId?: string | null; nodes?: HistoryNode[]; edges?: Edge[] } | null;
+      const cached = JSON.parse(localStorage.getItem(cacheKey) || (legacyKey ? localStorage.getItem(legacyKey) : null) || 'null') as { title?: string; draftId?: string | null; nodes?: HistoryNode[]; edges?: Edge[] } | null;
       if (cached?.nodes?.length) {
         setNodes(cached.nodes.map(hydrateNode));
         setEdges(cached.edges ?? []);
@@ -1155,7 +1176,7 @@ export default function VisualCanvas() {
       // Another project: its own graph, or a clean canvas. The previous project's graph stays in its copy.
       setNodes([]); setEdges([]); setDraftId(null); setTitle(tr("Untitled Graph"));
     }
-  }, [projectReady, cacheKey, sceneId, searchParams, hydrateNode, setNodes, setEdges, reactFlowInstance]);
+  }, [projectReady, cacheKey, legacyKey, activeProjectId, projects, session?.user?.id, sceneId, searchParams, hydrateNode, setNodes, setEdges, reactFlowInstance]);
 
   useEffect(() => {
     const key = cacheOwner.current;
@@ -1175,10 +1196,11 @@ export default function VisualCanvas() {
     if (!session) return;
     setPublishing(true);
     try {
-      await save();
-    } catch { /* the flow editor still works from the saved clouds */ }
-    setPublishing(false);
-    window.location.href = `/workspace/traditional?type=flow&from_project=${activeProjectId ?? 'none'}`;
+      if (!await save()) return;
+      window.location.href = `/workspace/traditional?type=flow&from_project=${activeProjectId ?? 'none'}`;
+    } finally {
+      setPublishing(false);
+    }
   }, [session, save, activeProjectId]);
 
   // ── Copy for AI ─────────────────────────────────────────────────────────────

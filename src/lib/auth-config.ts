@@ -5,6 +5,7 @@ import Credentials from 'next-auth/providers/credentials';
 import bcrypt from 'bcryptjs';
 import { query, isDbAvailable } from '@/lib/db';
 import { getAppleClientSecret } from '@/lib/apple-secret';
+import { safeCallbackPath } from '@/lib/next-path';
 
 /**
  * contextcloud.studio and ru.contextcloud.studio are one app in two languages. Sign-in cookies are set
@@ -36,7 +37,7 @@ const sharedCookieConfig = sharedCookies
 
 /** Addresses we may send someone to after sign-in: this site and its language subdomains. */
 function allowedRedirect(url: string, baseUrl: string): string {
-  if (url.startsWith('/') && !url.startsWith('//')) return baseUrl + url;
+  if (url.startsWith('/')) return baseUrl + safeCallbackPath(url);
   try {
     const u = new URL(url);
     const base = new URL(baseUrl);

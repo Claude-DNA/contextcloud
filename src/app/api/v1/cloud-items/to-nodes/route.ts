@@ -66,6 +66,7 @@ export async function GET(req: NextRequest) {
 
   const nodes: Array<{
     id: string;
+    item_id: string;
     type: string;
     cloud_type: string;
     title: string;
@@ -82,6 +83,7 @@ export async function GET(req: NextRequest) {
         : (item.metadata || {});
       nodes.push({
         id: `cloud_${item.id}`,
+        item_id: item.id,
         type: mapCloudTypeToNodeType(cloudType, metadata),
         cloud_type: cloudType,
         title: item.title,

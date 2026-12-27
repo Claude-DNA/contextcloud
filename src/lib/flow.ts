@@ -75,6 +75,8 @@ export function validateFlow(title: string, chunks: FlowChunk[], meta: FlowMeta)
     }
     if (c.layer === 2 && !c.source_quote?.trim()) {
       problems.push({ chunkId: c.id, message: 'L2: every idea needs a quote from the source.' });
+    } else if (c.layer === 2 && c.quote_unverified) {
+      problems.push({ chunkId: c.id, message: 'L2: the suggested quote was not found in the source. Check or replace it before publishing.' });
     }
     if (c.layer === 5 && c.type === 'narrative' && meta.rights === 'copyrighted') {
       problems.push({ chunkId: c.id, message: 'L5: source text of a copyrighted work cannot be published. Use notes and a purchase link.' });
@@ -95,7 +97,15 @@ export function isFlowChunks(layers: unknown): layers is FlowChunk[] {
 
 export function toFlowChunks(layers: unknown, newId: () => string): FlowChunk[] {
   if (!Array.isArray(layers)) return [];
-  if (isFlowChunks(layers)) return layers.map((c) => ({ ...c, id: c.id || newId(), type: c.type || 'idea' }));
+  if (isFlowChunks(layers)) return layers
+    .filter(c => Number.isInteger(c.layer) && c.layer >= 1 && c.layer <= 5 && typeof c.text === 'string')
+    .map(c => ({
+      ...c,
+      id: typeof c.id === 'string' && c.id ? c.id : newId(),
+      type: ['idea', 'narrative', 'meta'].includes(c.type) ? c.type : 'idea',
+      extract: typeof c.extract === 'string' ? c.extract : undefined,
+      source_quote: typeof c.source_quote === 'string' ? c.source_quote : undefined,
+    }));
   return (layers as { id?: string; type?: string; content?: string; name?: string }[])
     .filter((l) => typeof l?.content === 'string' && l.content.trim())
     .map((l) => {

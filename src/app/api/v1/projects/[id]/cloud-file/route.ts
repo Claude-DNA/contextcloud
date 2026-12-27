@@ -16,8 +16,8 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
   if (!(await isDbAvailable())) return NextResponse.json({ error: 'Database not available' }, { status: 503 });
   await ensureSchema().catch(() => {});
   const { id } = await params;
-  const project = (await query('SELECT id, title, description, cloud_slug, illustration_style FROM projects WHERE id = $1 AND user_id = $2', [id, userId])).rows[0] as
-    | { id: string; title: string; description: string | null; cloud_slug: string | null; illustration_style: string | null } | undefined;
+  const project = (await query('SELECT id, title, description, cloud_slug, illustration_style, cloud_file_meta FROM projects WHERE id = $1 AND user_id = $2', [id, userId])).rows[0] as
+    | { id: string; title: string; description: string | null; cloud_slug: string | null; illustration_style: string | null; cloud_file_meta?: Partial<CloudFile['cloud']> } | undefined;
   if (!project) return NextResponse.json({ error: 'Project not found' }, { status: 404 });
 
   const rows = (await query(
@@ -39,13 +39,16 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
   });
 
   const author = (await query('SELECT name, email FROM users WHERE id = $1', [userId])).rows[0] as { name?: string; email?: string } | undefined;
-  const creator = author?.name || author?.email?.split('@')[0];
+  const creator = project.cloud_file_meta?.creator_name || author?.name || author?.email?.split('@')[0];
+  const sourceMeta = project.cloud_file_meta ?? {};
   const file: CloudFile = {
     format: CLOUD_FILE_FORMAT,
     version: CLOUD_FILE_VERSION,
     exported_at: new Date().toISOString(),
     generator: 'Context Cloud Studio',
     cloud: {
+      // Retain source metadata from imports, but only emit a publish URL after this project is actually published.
+      ...sourceMeta,
       title: project.title,
       ...(project.description ? { description: project.description } : {}),
       ...(creator ? { creator_name: creator } : {}),

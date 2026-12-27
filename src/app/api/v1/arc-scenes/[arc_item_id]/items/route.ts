@@ -34,9 +34,9 @@ export async function GET(req: NextRequest,
     `SELECT ci.id, ci.title, ci.content, ci.cloud_type, ci.tags, ci.metadata, ci.sort_order
      FROM cloud_item_scenes cis
      JOIN cloud_items ci ON ci.id = cis.cloud_item_id
-     WHERE cis.arc_item_id = $1
+     WHERE cis.arc_item_id = $1 AND ci.user_id = $2
      ORDER BY ci.cloud_type ASC, ci.sort_order ASC, ci.created_at ASC`,
-    [arc_item_id]
+    [arc_item_id, userId]
   );
 
   // Group by cloud_type

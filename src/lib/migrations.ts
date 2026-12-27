@@ -2,7 +2,7 @@ import { walletSchema } from './wallet/schema';
 import { query, isDbAvailable } from '@/lib/db';
 
 /** Bump when runMigrations() gains new statements, so every instance applies them once. */
-const SCHEMA_VERSION = 11;
+const SCHEMA_VERSION = 12;
 
 /**
  * Runs the migrations once per schema version. Called at server start (src/instrumentation.ts),
@@ -291,6 +291,7 @@ export async function runMigrations(): Promise<boolean> {
       )
     `);
     await query(`CREATE INDEX IF NOT EXISTS idx_projects_user ON projects(user_id)`);
+    await query(`ALTER TABLE projects ADD COLUMN IF NOT EXISTS cloud_file_meta JSONB NOT NULL DEFAULT '{}'::jsonb`);
 
     // Add project_id to cloud_items
     await query(`ALTER TABLE cloud_items ADD COLUMN IF NOT EXISTS project_id UUID REFERENCES projects(id) ON DELETE SET NULL`);

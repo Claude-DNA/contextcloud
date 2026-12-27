@@ -54,3 +54,18 @@ body {
 .group:hover .hub-handle-label {
   opacity: 1 !important;
 }
+
+/* Keep the desktop workspace but free the viewport for handheld readers. Sidebar is a drawer. */
+@media (max-width: 767px) {
+  .studio-sidebar + main {
+    margin-left: 0;
+    min-width: 0;
+    width: 100%;
+  }
+  .studio-sidebar + main > header {
+    padding-left: 3.5rem;
+  }
+  .studio-sidebar > div:first-child {
+    padding-left: 3.5rem;
+  }
+}

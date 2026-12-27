@@ -93,12 +93,15 @@ export default function ArcCloudPage() {
       const res = await fetch(`/api/v1/arc-scenes?project_id=${activeProjectId ?? 'unassigned'}`);
       const data = await res.json();
       if (call !== latestScenes.current) return; // a newer request (another project) is in flight
+      if (!res.ok) throw new Error(data.error || 'Could not load scenes');
       setScenes(data.scenes || []);
     } catch (err) {
-      console.error('Failed to fetch scenes:', err);
+      if (call === latestScenes.current) {
+        showToast(err instanceof Error ? err.message : tr('Failed to load items'));
+      }
     }
     if (call === latestScenes.current) setLoading(false);
-  }, [activeProjectId, projectReady]);
+  }, [activeProjectId, projectReady, showToast]);
 
   useEffect(() => {
     fetch('/api/v1/ping').catch(() => {});
@@ -122,6 +125,7 @@ export default function ArcCloudPage() {
     try {
       const res = await fetch('/api/v1/arc-scenes/migrate-legacy', { method: 'POST' });
       const data = await res.json();
+      if (!res.ok) throw new Error(data.error || tr("Migration failed — try again"));
       showToast(data.message || tr("Migration complete"));
       try { localStorage.setItem(LEGACY_DISMISSED_KEY, '1'); } catch { /* ignore */ }
       setHasLegacyData(false);
@@ -137,17 +141,18 @@ export default function ArcCloudPage() {
     setHasLegacyData(false);
   };
 
-  const fetchAttached = async (arcItemId: string) => {
+  const fetchAttached = useCallback(async (arcItemId: string) => {
     setAttachedLoading(arcItemId);
     try {
       const res = await fetch(`/api/v1/arc-scenes/${arcItemId}/items`);
       const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Could not load attachments');
       setAttachedItems(prev => ({ ...prev, [arcItemId]: data.items || [] }));
     } catch (err) {
       console.error('Failed to fetch attached items:', err);
     }
     setAttachedLoading(null);
-  };
+  }, []);
 
   // Open "Attach items" modal for a scene
   const openAttachModal = useCallback(async (sceneId: string) => {
@@ -157,12 +162,17 @@ export default function ArcCloudPage() {
     setAttachGroupCollapsed(new Set());
     setAttachLoadingModal(true);
     try {
-      const params = new URLSearchParams();
-      if (activeProjectId) params.set('project_id', activeProjectId);
+      const params = new URLSearchParams({ project_id: activeProjectId ?? 'unassigned' });
       // to-nodes returns all types in one call: {nodes: [{id, cloud_type, title, content, ...}]}
-      const res = await fetch(`/api/v1/cloud-items/to-nodes?${params}`);
+      const [res, attachedRes] = await Promise.all([
+        fetch(`/api/v1/cloud-items/to-nodes?${params}`),
+        fetch(`/api/v1/arc-scenes/${sceneId}/items`),
+      ]);
+      if (!res.ok || !attachedRes.ok) throw new Error('Could not load items');
       const data = await res.json();
-      const items: CloudItem[] = (data.nodes || []).filter((i: CloudItem) => i.cloud_type !== 'arc');
+      const items: CloudItem[] = (data.nodes || [])
+        .filter((i: CloudItem) => i.cloud_type !== 'arc')
+        .map((i: CloudItem & { item_id?: string }) => ({ ...i, id: i.item_id || i.id.replace(/^cloud_/, '') }));
       const groups: Record<string, CloudItem[]> = {};
       for (const item of items) {
         if (!groups[item.cloud_type]) groups[item.cloud_type] = [];
@@ -170,14 +180,16 @@ export default function ArcCloudPage() {
       }
       setAttachAllItems(groups);
       // Pre-check items already attached to this scene
-      const alreadyAttached = attachedItems[sceneId] || [];
+      const attachedData = await attachedRes.json();
+      const alreadyAttached: AttachedItem[] = attachedData.items || [];
+      setAttachedItems(prev => ({ ...prev, [sceneId]: alreadyAttached }));
       setAttachChecked(new Set(alreadyAttached.map(i => i.id)));
     } catch {
       showToast(tr("Failed to load items"));
       setAttachModalSceneId(null);
     }
     setAttachLoadingModal(false);
-  }, [activeProjectId, attachedItems, showToast]);
+  }, [activeProjectId, showToast]);
 
   // Confirm attach: compare new selection vs already attached, add/remove as needed
   const handleAttachConfirm = useCallback(async () => {
@@ -188,7 +200,7 @@ export default function ArcCloudPage() {
       const toAttach = [...attachChecked].filter(id => !alreadyAttached.has(id));
       const toDetach = [...alreadyAttached].filter(id => !attachChecked.has(id));
 
-      await Promise.all([
+      const responses = await Promise.all([
         ...toAttach.map(id =>
           fetch('/api/v1/arc-scenes/attach', {
             method: 'POST',
@@ -205,13 +217,17 @@ export default function ArcCloudPage() {
         ),
       ]);
 
-      // Refresh the attached items for this scene
+      // Reconcile even when one operation failed; never report a failed HTTP action as saved.
       await fetchAttached(attachModalSceneId);
       await fetchScenes();
+      if (responses.some(r => !r.ok)) throw new Error('Could not save every attachment');
       setAttachModalSceneId(null);
       showToast(tr("{length} attached, {length2} detached", { length: toAttach.length, length2: toDetach.length }));
     } catch {
       showToast(tr("Failed to save changes"));
+      await fetchAttached(attachModalSceneId);
+      await fetchScenes();
+      setAttachModalSceneId(null);
     }
     setAttachSaving(false);
   }, [attachModalSceneId, attachChecked, attachedItems, fetchAttached, fetchScenes, showToast]);
@@ -242,8 +258,8 @@ export default function ArcCloudPage() {
         setFormTitle('');
         setFormContent('');
         await fetchScenes();
-      }
-    } catch { /* ignore */ }
+      } else showToast((await res.json().catch(() => ({}))).error || tr('Failed to save changes'));
+    } catch { showToast(tr('Failed to save changes')); }
     setSaving(false);
   };
 
@@ -262,16 +278,21 @@ export default function ArcCloudPage() {
         setFormTitle('');
         setFormContent('');
         await fetchScenes();
-      }
-    } catch { /* ignore */ }
+      } else showToast((await res.json().catch(() => ({}))).error || tr('Failed to save changes'));
+    } catch { showToast(tr('Failed to save changes')); }
     setSaving(false);
   };
 
   const handleDelete = async (id: string) => {
     if (!confirm(tr("Delete this scene and detach all items? This cannot be undone."))) return;
-    await fetch(`/api/v1/cloud-items/${id}`, { method: 'DELETE' });
-    if (expandedId === id) setExpandedId(null);
-    await fetchScenes();
+    try {
+      const res = await fetch(`/api/v1/cloud-items/${id}`, { method: 'DELETE' });
+      if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || tr('Something went wrong.'));
+      if (expandedId === id) setExpandedId(null);
+      await fetchScenes();
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : tr('Something went wrong.'));
+    }
   };
 
   const startEdit = (scene: ArcScene) => {

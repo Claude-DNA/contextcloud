@@ -245,7 +245,7 @@ async function setItemImage(item: Item, image: StoredImage) {
 }
 
 /** Keeps a chosen public-domain artwork. */
-export async function usePublicDomain(userId: string, item: Item, c: Candidate, alt: string, origin: string): Promise<StoredImage> {
+export async function storePublicDomainImage(userId: string, item: Item, c: Candidate, alt: string, origin: string): Promise<StoredImage> {
   const id = await store(userId, item, 'public_domain', await download(c.full).catch(() => download(c.thumb)), { source_url: c.page, credit: c.credit });
   const image: StoredImage = { url: `${origin}/api/v1/images/${id}`, alt: alt || c.title, credit: c.credit, source: c.page, kind: 'public_domain', image_id: id };
   await setItemImage(item, image);
@@ -296,7 +296,7 @@ export async function illustrateItem(opts: {
       const verdict = await judgeCandidates(ai, item, plan, style, candidates).catch(() => ({ choice: -1, reason: 'the text model could not compare images' }));
       reason = verdict.reason;
       if (verdict.choice >= 0) {
-        const image = await usePublicDomain(userId, item, candidates[verdict.choice], plan.visual, origin);
+        const image = await storePublicDomainImage(userId, item, candidates[verdict.choice], plan.visual, origin);
         return { image, plan, reason };
       }
     } else {

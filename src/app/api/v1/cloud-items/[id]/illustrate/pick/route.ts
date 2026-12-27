@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { usePublicDomain, type Candidate } from '@/lib/illustrate';
+import { storePublicDomainImage, type Candidate } from '@/lib/illustrate';
 import { illustrationContext } from '@/lib/illustrate-route';
 
 export const maxDuration = 60;
@@ -18,7 +18,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     return NextResponse.json({ error: 'Choose one of the candidates from the search.' }, { status: 400 });
   }
   try {
-    const image = await usePublicDomain(ctx.userId, ctx.item, c, body.alt ?? '', ctx.origin);
+    const image = await storePublicDomainImage(ctx.userId, ctx.item, c, body.alt ?? '', ctx.origin);
     return NextResponse.json({ image });
   } catch (e) {
     return NextResponse.json({ error: 'Could not fetch that picture', details: e instanceof Error ? e.message : String(e) }, { status: 502 });

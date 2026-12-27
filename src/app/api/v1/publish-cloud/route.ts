@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getAuthUserId } from '@/lib/api-auth';
 import { query, isDbAvailable } from '@/lib/db';
 import { ensureSchema } from '@/lib/migrations';
+import type { CloudFile } from '@/lib/cloud-file';
+import { isUuid } from '@/lib/uuid';
 
 /**
  * Publishes a project's cloud to ConteXtube as a page at contextube.ai/cloud/<slug>
@@ -43,9 +45,9 @@ export async function POST(req: NextRequest) {
     project_id?: string; title?: string; description?: string; genre?: string; rights?: string;
     source_title?: string; source_author?: string; purchase_url?: string; work?: string; cover?: Img; slug?: string; dry_run?: boolean;
   };
-  if (!body.project_id) return NextResponse.json({ error: 'project_id is required' }, { status: 400 });
-  const proj = await query('SELECT id, title, description, cloud_slug FROM projects WHERE id = $1 AND user_id = $2', [body.project_id, userId]);
-  const project = proj.rows[0] as { id: string; title: string; description: string | null; cloud_slug: string | null } | undefined;
+  if (!isUuid(body.project_id)) return NextResponse.json({ error: 'project_id is required' }, { status: 400 });
+  const proj = await query('SELECT id, title, description, cloud_slug, cloud_file_meta FROM projects WHERE id = $1 AND user_id = $2', [body.project_id, userId]);
+  const project = proj.rows[0] as { id: string; title: string; description: string | null; cloud_slug: string | null; cloud_file_meta?: Partial<CloudFile['cloud']> } | undefined;
   if (!project) return NextResponse.json({ error: 'Project not found' }, { status: 404 });
 
   const rows = (await query(
@@ -56,33 +58,47 @@ export async function POST(req: NextRequest) {
   )).rows as { cloud_type: string; title: string; content: string | null; tags: string[] | null; metadata: Record<string, unknown> | null }[];
   if (!rows.length) return NextResponse.json({ error: 'This project has no cloud items yet.' }, { status: 400 });
 
+  if (rows.length > 600) return NextResponse.json({ error: 'ConteXtube accepts up to 600 cloud elements; split this cloud before publishing.' }, { status: 400 });
+  const oversized = rows.find(r => !r.title.trim() || r.title.length > 200 || (r.content ?? '').length > 6000);
+  if (oversized) return NextResponse.json({ error: `Element "${oversized.title.slice(0, 60)}" exceeds ConteXtube's title or 6,000-character text limit. Shorten it in Studio before publishing.` }, { status: 400 });
   const elements = rows.map((r) => {
     const m = r.metadata ?? {};
     const metadata: Record<string, unknown> = {};
     for (const k of META_KEYS) if (m[k] !== undefined && m[k] !== null && m[k] !== '') metadata[k] = m[k];
     if (r.tags?.length) metadata.tags = r.tags;
     const image = imageOf(m, r.title);
-    return { kind: KIND[r.cloud_type], title: r.title.slice(0, 200), text: (r.content ?? '').slice(0, 6000), ...(image ? { image } : {}), metadata };
+    return { kind: KIND[r.cloud_type], title: r.title, text: r.content ?? '', ...(image ? { image } : {}), metadata };
   });
 
   const author = await query('SELECT name, email FROM users WHERE id = $1', [userId]);
   const authorName = (author.rows[0]?.name as string) || (author.rows[0]?.email as string)?.split('@')[0] || 'Context Cloud';
-  const title = (body.title ?? project.title ?? 'Untitled').trim().slice(0, 200);
-  const rights = ['own', 'public_domain', 'copyrighted'].includes(body.rights ?? '') ? body.rights! : 'own';
+  const title = (body.title ?? project.title ?? 'Untitled').trim();
+  const description = (body.description ?? project.description ?? '').trim();
+  if (!title || title.length > 200 || description.length > 1000) return NextResponse.json({ error: 'Use a title of 1–200 characters and description of up to 1,000 characters.' }, { status: 400 });
+  const sourceMeta = project.cloud_file_meta ?? {};
+  const candidateRights = body.rights ?? sourceMeta.rights ?? 'own';
+  if (!['own', 'public_domain', 'copyrighted'].includes(candidateRights)) return NextResponse.json({ error: 'Invalid rights value' }, { status: 400 });
+  const rights = candidateRights;
+  const genre = body.genre ?? sourceMeta.genre;
+  const sourceTitle = body.source_title ?? sourceMeta.source_title;
+  const sourceAuthor = body.source_author ?? sourceMeta.source_author;
+  const purchaseUrl = body.purchase_url ?? sourceMeta.purchase_url;
+  const cover = body.cover ?? sourceMeta.cover;
+  if (rights === 'copyrighted' && !purchaseUrl) return NextResponse.json({ error: 'Add a purchase link for a copyrighted work.' }, { status: 400 });
   const payload = {
     slug: project.cloud_slug || (body.slug && /^[a-z0-9-]{1,80}$/.test(body.slug) ? body.slug : slugify(title)) || undefined,
     title,
-    description: (body.description ?? project.description ?? '').trim().slice(0, 1000),
-    ...(body.genre?.trim() ? { genre: body.genre.trim().slice(0, 60) } : {}),
+    description,
+    ...(genre?.trim() ? { genre: genre.trim().slice(0, 60) } : {}),
     creator_name: authorName,
     flow: slugify(authorName) || 'context-cloud',
     flow_name: authorName,
     ...(body.work && /^[a-z0-9-]+$/.test(body.work) ? { work: body.work } : {}),
     rights,
-    ...(body.source_title ? { source_title: body.source_title } : {}),
-    ...(body.source_author ? { source_author: body.source_author } : {}),
-    ...(rights === 'copyrighted' && body.purchase_url ? { purchase_url: body.purchase_url } : {}),
-    ...(body.cover?.url ? { cover: body.cover } : {}),
+    ...(sourceTitle ? { source_title: sourceTitle } : {}),
+    ...(sourceAuthor ? { source_author: sourceAuthor } : {}),
+    ...(rights === 'copyrighted' && purchaseUrl ? { purchase_url: purchaseUrl } : {}),
+    ...(cover?.url ? { cover } : {}),
     owner: `studio:${userId}`,
     elements,
   };
@@ -91,11 +107,17 @@ export async function POST(req: NextRequest) {
   const publishKey = process.env.CONTEXTUBE_PUBLISH_KEY;
   if (!publishKey) return NextResponse.json({ error: 'Publishing is not set up on this server (CONTEXTUBE_PUBLISH_KEY).' }, { status: 503 });
   const base = (process.env.CONTEXTUBE_URL ?? 'https://contextube.ai').replace(/\/$/, '');
-  const res = await fetch(`${base}/api/v1/clouds`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${publishKey}` },
-    body: JSON.stringify(payload),
-  });
+  let res: Response;
+  try {
+    res = await fetch(`${base}/api/v1/clouds`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${publishKey}` },
+      body: JSON.stringify(payload),
+      signal: AbortSignal.timeout(30_000),
+    });
+  } catch {
+    return NextResponse.json({ error: 'ConteXtube could not be reached; check the published cloud before retrying.' }, { status: 502 });
+  }
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
     const err = data?.error;
@@ -106,6 +128,9 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: message }, { status: res.status === 409 ? 409 : 502 });
   }
 
-  await query('UPDATE projects SET cloud_slug = $1, cloud_published_at = NOW() WHERE id = $2', [data.cloud.slug, project.id]);
+  if (typeof data.cloud?.slug !== 'string' || !/^[a-z0-9-]+$/.test(data.cloud.slug) || typeof data.cloud?.url !== 'string') {
+    return NextResponse.json({ error: 'ConteXtube returned an invalid publication receipt; check the published cloud before retrying.' }, { status: 502 });
+  }
+  await query('UPDATE projects SET cloud_slug = $1, cloud_published_at = NOW() WHERE id = $2 AND user_id = $3', [data.cloud.slug, project.id, userId]);
   return NextResponse.json({ published: { slug: data.cloud.slug, url: data.cloud.url, element_count: data.element_count, created: data.created } });
 }

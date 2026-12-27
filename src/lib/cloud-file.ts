@@ -17,6 +17,7 @@
 export const CLOUD_FILE_FORMAT = 'context-cloud';
 export const CLOUD_FILE_VERSION = 1;
 export const CLOUD_FILE_MIME = 'application/vnd.context-cloud+json';
+export const MAX_CLOUD_FILE_BYTES = 8_000_000;
 
 export const CLOUD_KINDS = ['plot', 'characters', 'stage', 'universe', 'ideas', 'references'] as const;
 export type CloudKind = (typeof CLOUD_KINDS)[number];
@@ -65,10 +66,12 @@ export function parseCloudFile(input: unknown): { file: CloudFile } | { error: s
   if (!input || typeof input !== 'object') return { error: 'This is not a cloud file: it should be a JSON object.' };
   const f = input as Record<string, unknown>;
   if (f.format !== CLOUD_FILE_FORMAT) return { error: 'This is not a cloud file: "format" should be "context-cloud".' };
-  if (typeof f.version !== 'number' || f.version < 1) return { error: 'The cloud file has no version number.' };
-  if (Math.floor(f.version) > CLOUD_FILE_VERSION) return { error: `This cloud file is version ${f.version}; this Studio opens version ${CLOUD_FILE_VERSION}.` };
+  if (typeof f.version !== 'number' || !Number.isInteger(f.version) || f.version < 1) return { error: 'The cloud file has no valid version number.' };
+  if (f.version > CLOUD_FILE_VERSION) return { error: `This cloud file is version ${f.version}; this Studio opens version ${CLOUD_FILE_VERSION}.` };
   const c = (f.cloud ?? {}) as Record<string, unknown>;
   if (typeof c.title !== 'string' || !c.title.trim()) return { error: 'The cloud file has no title ("cloud.title").' };
+  if (c.title.trim().length > 200) return { error: 'The cloud title is longer than 200 characters.' };
+  if (c.rights !== undefined && !['own', 'public_domain', 'copyrighted'].includes(String(c.rights))) return { error: 'The cloud file has an invalid rights value.' };
   if (!Array.isArray(f.elements) || !f.elements.length) return { error: 'The cloud file has no elements.' };
   if (f.elements.length > MAX_ELEMENTS) return { error: `The cloud file has more than ${MAX_ELEMENTS} elements.` };
 
@@ -77,10 +80,13 @@ export function parseCloudFile(input: unknown): { file: CloudFile } | { error: s
     const e = (raw ?? {}) as Record<string, unknown>;
     if (!CLOUD_KINDS.includes(e.kind as CloudKind)) return { error: `Element ${n + 1} has an unknown kind "${String(e.kind)}". Kinds are: ${CLOUD_KINDS.join(', ')}.` };
     if (typeof e.title !== 'string' || !e.title.trim()) return { error: `Element ${n + 1} has no title.` };
+    if (e.title.trim().length > 200) return { error: `Element ${n + 1} has a title longer than 200 characters.` };
+    if (typeof e.text !== 'string') return { error: `Element ${n + 1} has invalid text.` };
+    if (e.text.length > 20_000) return { error: `Element ${n + 1} has more than 20,000 characters of text.` };
     const metadata = e.metadata && typeof e.metadata === 'object' && !Array.isArray(e.metadata) ? (e.metadata as Record<string, unknown>) : {};
     if (JSON.stringify(metadata).length > 20_000) return { error: `Element ${n + 1} ("${e.title}") carries too much metadata.` };
     const image = imageOf(e.image);
-    elements.push({ kind: e.kind as CloudKind, title: e.title.trim().slice(0, 200), text: typeof e.text === 'string' ? e.text.slice(0, 20_000) : '', ...(image ? { image } : {}), metadata });
+    elements.push({ kind: e.kind as CloudKind, title: e.title.trim(), text: e.text, ...(image ? { image } : {}), metadata });
   }
   const str = (k: string, max: number) => (typeof c[k] === 'string' && (c[k] as string).trim() ? { [k]: (c[k] as string).trim().slice(0, max) } : {});
   const cover = imageOf(c.cover);

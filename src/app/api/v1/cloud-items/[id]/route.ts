@@ -13,7 +13,8 @@ export async function DELETE(req: NextRequest, { params }: Params) {
     return NextResponse.json({ error: 'Database not available' }, { status: 503 });
   }
   const { id } = await params;
-  await query('DELETE FROM cloud_items WHERE id=$1 AND user_id=$2', [id, userId]);
+  const res = await query('DELETE FROM cloud_items WHERE id=$1 AND user_id=$2', [id, userId]);
+  if (!res.rowCount) return NextResponse.json({ error: 'Not found' }, { status: 404 });
   return NextResponse.json({ ok: true });
 }
 

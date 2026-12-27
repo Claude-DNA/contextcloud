@@ -41,7 +41,7 @@ export async function POST(req: NextRequest) {
     let rawChunks: unknown = body.chunks ?? body.layers;
     let meta: FlowMeta = body.meta && typeof body.meta === 'object' ? body.meta : {};
 
-    if (draftId && (!rawChunks || (Array.isArray(rawChunks) && rawChunks.length === 0) || !title)) {
+    if (draftId) {
       const d = await query(
         'SELECT title, description, layers_json, meta_json FROM cloud_drafts WHERE id = $1 AND user_id = $2',
         [draftId, userId]
@@ -54,6 +54,10 @@ export async function POST(req: NextRequest) {
       if (!body.meta) meta = row.meta_json ?? {};
     }
 
+    if (meta.project_id) {
+      const own = await query('SELECT id FROM projects WHERE id = $1 AND user_id = $2', [meta.project_id, userId]);
+      if (!own.rows.length) return NextResponse.json({ error: 'Project not found' }, { status: 404 });
+    }
     const chunks: FlowChunk[] = toFlowChunks(rawChunks, () => crypto.randomUUID()).filter((c) => c.text.trim());
 
     // The source text as L5 passages, when the author chose it and the rights allow it.
@@ -83,6 +87,7 @@ export async function POST(req: NextRequest) {
     const tubeResponse = await fetch(`${base}/api/v1/publish`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${publishKey}` },
+      signal: AbortSignal.timeout(30_000),
       body: JSON.stringify({
         flow: slugify(authorName) || 'context-cloud',
         flow_name: authorName,
@@ -109,7 +114,10 @@ export async function POST(req: NextRequest) {
           metadata: { source: 'contextcloud.studio' },
         })),
       }),
-    });
+    }).catch(() => null);
+    if (!tubeResponse) {
+      return NextResponse.json({ error: 'ConteXtube could not be reached; check the published work before retrying.' }, { status: 502 });
+    }
 
     const tubeData = await tubeResponse.json().catch(() => ({}));
     if (!tubeResponse.ok) {
@@ -119,6 +127,9 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: message + details }, { status: tubeResponse.status });
     }
 
+    if (typeof tubeData.content?.slug !== 'string' || !/^[a-z0-9-]+$/.test(tubeData.content.slug) || typeof tubeData.content?.id !== 'string') {
+      return NextResponse.json({ error: 'ConteXtube returned an invalid publication receipt; check the published work before retrying.' }, { status: 502 });
+    }
     if (draftId) {
       await query(
         `UPDATE cloud_drafts SET status = 'published', tube_id = $1, updated_at = NOW() WHERE id = $2 AND user_id = $3`,

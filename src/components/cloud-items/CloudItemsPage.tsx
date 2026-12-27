@@ -277,8 +277,16 @@ export default function CloudItemsPage({ cloudType }: { cloudType: CloudType }) 
 
   const handleClearAll = async () => {
     if (!confirm(tr("Delete ALL {label} items? This cannot be undone.", { label: tr(config.label) }))) return;
-    await fetch(`/api/v1/cloud-items?type=${cloudType}`, { method: 'DELETE' });
-    await fetchItems();
+    const params = new URLSearchParams({ type: cloudType });
+    if (activeProjectId) params.set('project_id', activeProjectId);
+    try {
+      const res = await fetch(`/api/v1/cloud-items?${params}`, { method: 'DELETE' });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || tr('Something went wrong.'));
+      await fetchItems();
+    } catch (err) {
+      setFetchError(err instanceof Error ? err.message : tr('Something went wrong.'));
+    }
   };
 
   const fetchItems = useCallback(async () => {
@@ -291,6 +299,7 @@ export default function CloudItemsPage({ cloudType }: { cloudType: CloudType }) 
       if (activeProjectId) params.set('project_id', activeProjectId);
       const res = await fetch(`/api/v1/cloud-items?${params}`);
       const data = await res.json();
+      if (call !== latestFetch.current) return;
       if (!res.ok) {
         setFetchError(data.error || tr("Failed to load items ({status})", { status: res.status }));
         setLoading(false);
@@ -314,12 +323,12 @@ export default function CloudItemsPage({ cloudType }: { cloudType: CloudType }) 
             }
           })
         );
-        setTransCounts(counts);
+        if (call === latestFetch.current) setTransCounts(counts);
       }
     } catch (err) {
-      setFetchError(err instanceof Error ? err.message : tr("Failed to load items — check connection"));
+      if (call === latestFetch.current) setFetchError(err instanceof Error ? err.message : tr("Failed to load items — check connection"));
     }
-    setLoading(false);
+    if (call === latestFetch.current) setLoading(false);
   }, [cloudType, activeProjectId, projectReady]);
 
   // Warm Neon on mount before fetching — reduces cold-start blank flashes
@@ -357,8 +366,9 @@ export default function CloudItemsPage({ cloudType }: { cloudType: CloudType }) 
         body: JSON.stringify({ cloud_type: cloudType, ...data, project_id: activeProjectId || undefined }),
       });
       const json = await res.json();
-      if (res.ok) { setItems(prev => [...prev, json.item]); setAdding(false); }
-    } catch { /* ignore */ }
+      if (res.ok) { setItems(prev => [...prev, json.item]); setAdding(false); setFetchError(null); }
+      else setFetchError(json.error || tr('Something went wrong.'));
+    } catch (err) { setFetchError(err instanceof Error ? err.message : tr('Something went wrong.')); }
     setSaving(false);
   };
 
@@ -371,15 +381,21 @@ export default function CloudItemsPage({ cloudType }: { cloudType: CloudType }) 
         body: JSON.stringify(data),
       });
       const json = await res.json();
-      if (res.ok) { setItems(prev => prev.map(it => it.id === id ? json.item : it)); setEditingId(null); }
-    } catch { /* ignore */ }
+      if (res.ok) { setItems(prev => prev.map(it => it.id === id ? json.item : it)); setEditingId(null); setFetchError(null); }
+      else setFetchError(json.error || tr('Something went wrong.'));
+    } catch (err) { setFetchError(err instanceof Error ? err.message : tr('Something went wrong.')); }
     setSaving(false);
   };
 
   const handleDelete = async (id: string) => {
     if (!confirm(tr("Delete this item?"))) return;
-    await fetch(`/api/v1/cloud-items/${id}`, { method: 'DELETE' });
-    setItems(prev => prev.filter(it => it.id !== id));
+    try {
+      const res = await fetch(`/api/v1/cloud-items/${id}`, { method: 'DELETE' });
+      if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || tr('Something went wrong.'));
+      setItems(prev => prev.filter(it => it.id !== id));
+    } catch (err) {
+      setFetchError(err instanceof Error ? err.message : tr('Something went wrong.'));
+    }
   };
 
   const handleUpload = useCallback(() => {
@@ -450,11 +466,11 @@ export default function CloudItemsPage({ cloudType }: { cloudType: CloudType }) 
           <div className="max-w-3xl mx-auto">
 
             {/* Title bar */}
-            <div className="flex items-center justify-between mb-6">
+            <div className="flex flex-wrap gap-3 items-center justify-between mb-6">
               <h1 className="text-xl font-semibold text-foreground">
                 {config.emoji} {tr(config.label)}
               </h1>
-              <div className="flex gap-2">
+              <div className="flex flex-wrap gap-2">
                 {cloudType === 'references' && activeProjectId && (
                   <button
                     onClick={suggestAssociations}

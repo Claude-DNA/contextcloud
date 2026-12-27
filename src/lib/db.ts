@@ -23,6 +23,13 @@ export async function query(text: string, params?: unknown[]) {
 
 let dbAvailable: boolean | null = null;
 let lastCheck = 0;
+// pg emits errors for idle connections, e.g. during a database restart. Handle the event so the
+// process can reconnect and invalidate the health cache instead of crashing on an unhandled event.
+pool.on('error', (err) => {
+  dbAvailable = null;
+  lastCheck = 0;
+  console.error('[db] idle connection error:', err.message);
+});
 
 // TTLs: re-check healthy DB every 60s, retry failed DB after 10s
 const DB_OK_TTL = 60_000;
