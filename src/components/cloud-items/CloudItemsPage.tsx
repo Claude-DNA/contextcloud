@@ -185,8 +185,9 @@ function ItemForm({ config, initial, onSave, onCancel, saving }: ItemFormProps) 
   };
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-3">
+    <form data-learning-form="cloud" onSubmit={handleSubmit} className="space-y-3">
       <input
+        data-learning-target="cloud-title"
         autoFocus
         value={title}
         onChange={e => setTitle(e.target.value)}
@@ -194,6 +195,7 @@ function ItemForm({ config, initial, onSave, onCancel, saving }: ItemFormProps) 
         className={inputCls}
       />
       <textarea
+        data-learning-target="cloud-description"
         value={content}
         onChange={e => setContent(e.target.value)}
         placeholder={tr(config.contentPlaceholder)}
@@ -241,6 +243,7 @@ function ItemForm({ config, initial, onSave, onCancel, saving }: ItemFormProps) 
       ))}
       <div className="flex gap-2 pt-1">
         <button
+          data-learning-target="cloud-save"
           type="submit"
           disabled={saving || !title.trim()}
           className="px-4 py-2 rounded-lg text-sm font-medium text-white disabled:opacity-40 transition-colors"
@@ -503,7 +506,7 @@ export default function CloudItemsPage({ cloudType }: { cloudType: CloudType }) 
                   className="px-4 py-2 rounded-lg text-sm font-medium border border-border text-foreground hover:bg-gray-50 transition-colors"
                 >{tr("Upload")}</button>
                 <button
-                  onClick={() => { setAdding(true); setEditingId(null); }}
+                  data-learning-target="cloud-add" onClick={() => { setAdding(true); setEditingId(null); }}
                   disabled={adding}
                   className="px-4 py-2 rounded-lg text-sm font-medium text-white hover:opacity-90 transition-opacity disabled:opacity-50"
                   style={{ background: config.colorHex }}
@@ -568,7 +571,7 @@ export default function CloudItemsPage({ cloudType }: { cloudType: CloudType }) 
                 </p>
                 {!search && (
                   <button
-                    onClick={() => setAdding(true)}
+                    data-learning-target="cloud-add" onClick={() => setAdding(true)}
                     className="px-4 py-2 rounded-lg text-sm font-medium text-white hover:opacity-90 transition-opacity"
                     style={{ background: config.colorHex }}
                   >{tr("+ Add {thing}", { thing: tr(config.label.replace(' Cloud', '')) })}
@@ -580,6 +583,7 @@ export default function CloudItemsPage({ cloudType }: { cloudType: CloudType }) 
                 {filtered.map(item => (
                   <div
                     key={item.id}
+                    data-learning-card={item.id}
                     className="rounded-xl border border-border bg-card-bg overflow-hidden group"
                     style={{ borderLeftColor: config.colorHex, borderLeftWidth: 3 }}
                   >
@@ -662,9 +666,9 @@ export default function CloudItemsPage({ cloudType }: { cloudType: CloudType }) 
                                 >{tr("FS")}</button>
                               </>
                             )}
-                            <div className="flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                            <div data-learning-actions className="flex gap-1 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity">
                               <button
-                                onClick={() => { setEditingId(item.id); setAdding(false); }}
+                                data-learning-target="cloud-edit" onClick={() => { setEditingId(item.id); setAdding(false); }}
                                 className="px-2 py-1 text-xs text-muted hover:text-foreground hover:bg-gray-100 rounded transition-colors"
                               >{tr("Edit")}</button>
                               <button

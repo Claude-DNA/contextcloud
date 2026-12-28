@@ -1395,7 +1395,7 @@ export default function VisualCanvas() {
   };
 
   return (
-    <div className="flex flex-col h-[calc(100vh-3.5rem)]">
+    <div data-learning-graph={practice?"true":undefined} className={practice?"relative flex flex-col flex-1 min-h-0 min-w-0 overflow-hidden":"flex flex-col h-[calc(100vh-3.5rem)]"}>
       {/* Standalone mode banner */}
       {!sceneId && (
         <div className="flex items-center justify-between px-4 py-1.5 bg-gray-50 border-b border-gray-200 text-xs text-gray-500 shrink-0">
@@ -1568,7 +1568,7 @@ export default function VisualCanvas() {
                     onClick={() => save()}
                     disabled={saving}
                     className="px-3 py-1.5 text-xs font-medium bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 rounded-lg text-white transition-colors"
-                    title={tr("Save draft + sync changes to Clouds")}
+                    data-learning-target="graph-save" title={tr("Save draft + sync changes to Clouds")}
                   >
                     {saving ? tr("Saving...") : tr("💾 Save")}
                   </button>
@@ -1634,7 +1634,7 @@ export default function VisualCanvas() {
 
                   {/* Load from Cloud — opens scene selector, then AI builds graph */}
                   <button
-                    onClick={sceneId ? loadSceneItems : openBuildModal}
+                    data-learning-target="graph-build" onClick={sceneId ? loadSceneItems : openBuildModal}
                     disabled={autoBuilding || importingCloud}
                     className="px-2.5 py-1.5 text-xs font-medium rounded-lg bg-violet-600 text-white hover:bg-violet-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                     title={sceneId ? tr("Reload scene items") : tr("Select scenes and build a connected graph with AI")}
@@ -1727,7 +1727,7 @@ export default function VisualCanvas() {
                         className="px-4 py-2 rounded-lg text-sm text-gray-600 hover:bg-gray-100 transition-colors"
                       >{tr("Cancel")}</button>
                       <button
-                        onClick={() => handleAutoBuild(
+                        data-learning-target="graph-confirm" onClick={() => handleAutoBuild(
                           buildScenesList.length > 0
                             ? [...buildScenesChecked]
                             : undefined
@@ -1789,6 +1789,7 @@ export default function VisualCanvas() {
           nodes={nodes}
           edges={edges}
           onClose={() => setSelectedNodeId(null)}
+          practice={practice}
           onUpdate={handlePanelUpdate}
           onDelete={handleDeleteNode}
         />

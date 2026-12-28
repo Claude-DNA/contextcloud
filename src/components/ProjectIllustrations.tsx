@@ -99,7 +99,7 @@ export default function ProjectIllustrations({ onDone }: { onDone?: () => void }
 
   return (
     <div className="relative">
-      <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open}
+      <button data-learning-target="illustrations-open" type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open}
         className="px-4 py-2 rounded-lg text-sm font-medium border border-border text-foreground hover:bg-gray-50 transition-colors">{tr("Illustrations")}</button>
       {open && (
         <div className="absolute right-0 top-full z-20 mt-2 w-[24rem] max-w-[calc(100vw-2rem)] space-y-3 rounded-xl border border-border bg-white p-4 shadow-lg">
@@ -132,7 +132,7 @@ export default function ProjectIllustrations({ onDone }: { onDone?: () => void }
                 <button type="button" onClick={() => { stop.current = true; }} className="px-3 py-2 text-sm text-red-600 hover:underline">{tr("Stop")}</button>
               </>
             ) : (
-              <button type="button" onClick={illustrateAll} disabled={Boolean(busy) || !style.trim()}
+              <button type="button" data-learning-target="illustrations-all" onClick={illustrateAll} disabled={Boolean(busy) || !style.trim()}
                 className="px-4 py-2 rounded-lg text-sm font-medium bg-accent text-white hover:bg-accent/90 disabled:opacity-50">{tr("Illustrate all")}</button>
             )}
           </div>

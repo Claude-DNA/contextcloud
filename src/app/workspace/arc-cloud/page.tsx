@@ -341,7 +341,7 @@ export default function ArcCloudPage() {
               <CloudFileButtons />
               <PublishCloud />
               <button
-                onClick={() => { setAdding(true); setEditingId(null); setFormTitle(''); setFormContent(''); }}
+                data-learning-target="arc-add" onClick={() => { setAdding(true); setEditingId(null); setFormTitle(''); setFormContent(''); }}
                 disabled={adding}
                 className="px-4 py-2 rounded-lg text-sm font-medium text-white hover:opacity-90 transition-opacity disabled:opacity-50"
                 style={{ background: '#ec4899' }}
@@ -378,7 +378,7 @@ export default function ArcCloudPage() {
             {adding && (
               <div className="mb-4 rounded-xl border border-border bg-card-bg p-4">
                 <p className="text-xs text-muted uppercase tracking-wider mb-3">{tr("New Scene")}</p>
-                <form onSubmit={handleCreate} className="space-y-3">
+                <form data-learning-form="arc" onSubmit={handleCreate} className="space-y-3">
                   <input
                     autoFocus
                     value={formTitle}
@@ -470,7 +470,7 @@ export default function ArcCloudPage() {
                       <div>
                         {/* Scene header — clickable to expand */}
                         <div
-                          onClick={() => handleExpand(scene.id)}
+                          data-learning-scene={scene.id} onClick={() => handleExpand(scene.id)}
                           onKeyDown={e => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); handleExpand(scene.id); } }}
                           role="button"
                           tabIndex={0}
@@ -497,7 +497,7 @@ export default function ArcCloudPage() {
                               )}
                             </div>
                             <div className="flex items-center gap-1 shrink-0">
-                              <div className="flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity" onClick={e => e.stopPropagation()}>
+                              <div data-learning-actions className="flex gap-1 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity" onClick={e => e.stopPropagation()}>
                                 <button
                                   onClick={() => startEdit(scene)}
                                   className="px-2 py-1 text-xs text-muted hover:text-foreground hover:bg-gray-100 rounded transition-colors"

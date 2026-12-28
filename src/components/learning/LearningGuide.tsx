@@ -1,9 +1,8 @@
 'use client';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { usePathname } from 'next/navigation';
 import Link from 'next/link';
 import { load, resetPractice, SOURCE } from '@/lib/learning/data';
-import { tr } from '@/i18n/client';
 
 type Instruction = { action: string; find?: string; selector?: string; within?: string; example?: string; result?: string };
 type Lesson = { route: string; level: 1|2|3; title: string; steps: Instruction[]; why: string; check?: string };
@@ -80,36 +79,128 @@ const LESSONS: Lesson[] = [
  ],why:'A project-wide visual style helps maintain continuity. In Studio, the image tools can select suitable public-domain art or generate original pictures in that style. This tutorial uses prepared visual examples.'}
 ];
 
+type Target={selector:string; fallback?:string; prompt?:string;};
+const target=(name:string)=>'[data-learning-target="'+name+'"]';
+const card=(id:string)=>'[data-learning-card="'+id+'"]';
+const edit=(id:string)=>card(id)+' '+target('cloud-edit');
+const graphFit='.react-flow__controls-fitview';
+const TARGETS:Record<string,Target[]>={
+ traditional:[
+  {selector:target('flow-confirm-draft')+','+target('flow-draft'),prompt:'If you already have a draft, confirm Replace them only if you want to start over.'},
+  {selector:target('flow-extract-1'),fallback:target('flow-draft'),prompt:'Draft the Flow first, then return to this step.'},
+  {selector:target('flow-quote'),fallback:target('flow-draft'),prompt:'Draft the Flow first, then compare the quotation.'},
+  {selector:target('flow-save')}
+ ],
+ 'arc-cloud':[
+  {selector:'[data-learning-scene="learn-arc-brick"]'},
+  {selector:target('arc-add')},
+  {selector:'[data-learning-form="arc"]',fallback:target('arc-add'),prompt:'Open + Add Scene first.'},
+  {selector:'[data-learning-form="arc"] button[type="submit"]',fallback:target('arc-add'),prompt:'Open + Add Scene first, enter the beat, then save.'}
+ ],
+ 'characters-cloud':[
+  {selector:edit('learn-first')},
+  {selector:card('learn-first')+' '+target('cloud-description'),fallback:edit('learn-first'),prompt:'Open Edit on First pig first.'},
+  {selector:card('learn-first')+' '+target('cloud-save'),fallback:edit('learn-first'),prompt:'Open First pig’s editor first, then save.'}
+ ],
+ 'scenes-cloud':[
+  {selector:edit('learn-brick')},
+  {selector:card('learn-brick')+' '+target('cloud-description'),fallback:edit('learn-brick'),prompt:'Open Edit on Brick house first.'},
+  {selector:card('learn-brick')+' '+target('cloud-save'),fallback:edit('learn-brick'),prompt:'Open Brick house’s editor first, then save.'}
+ ],
+ 'world-cloud':[
+  {selector:card('learn-breath')},
+  {selector:target('cloud-add')},
+  {selector:'[data-learning-form="cloud"]',fallback:target('cloud-add'),prompt:'Open + Add World first.'},
+  {selector:target('cloud-save'),fallback:target('cloud-add'),prompt:'Open + Add World first, enter the title and rule, then save.'}
+ ],
+ 'ideas-cloud':[
+  {selector:target('idea-add')},
+  {selector:target('idea-text'),fallback:target('idea-add'),prompt:'Open + Add first, then write your idea.'},
+  {selector:target('idea-save'),fallback:target('idea-add'),prompt:'Open + Add first, enter the idea, then save.'}
+ ],
+ 'references-cloud':[
+  {selector:card('learn-ant')},
+  {selector:target('cloud-add')},
+  {selector:'[data-learning-form="cloud"]',fallback:target('cloud-add'),prompt:'Open + Add References first.'},
+  {selector:target('cloud-save'),fallback:target('cloud-add'),prompt:'Open + Add References first, then save the new reference.'}
+ ],
+ visual:[
+  {selector:target('graph-build')},
+  {selector:target('graph-confirm'),fallback:target('graph-build'),prompt:'Open Build graph first.'},
+  {selector:graphFit,fallback:target('graph-build'),prompt:'Build the graph first.'},
+  {selector:'.react-flow__node[data-id^="statein_learn-third_"]',fallback:target('graph-build'),prompt:'Build the graph and use Fit View first.'}
+ ],
+ 'character-generator':[
+  {selector:'#desc',fallback:'[role="tab"]:first-child',prompt:'Choose Generate first.'},
+  {selector:target('char-generate')},
+  {selector:target('identity-temperature'),fallback:target('char-generate'),prompt:'Generate a character first.'},
+  {selector:target('char-save'),fallback:target('char-generate'),prompt:'Generate a character first.'}
+ ],
+ audition:[
+  {selector:'#lib-search'},
+  {selector:'#name'},
+  {selector:'#scene'},
+  {selector:target('audition-play')},
+  {selector:'#next',fallback:target('audition-play'),prompt:'Play the audition first.'},
+  {selector:target('keep-scene'),fallback:target('audition-play'),prompt:'Play the audition first.'}
+ ],
+ 'visual-advanced':[
+  {selector:target('graph-build')},
+  {selector:graphFit,fallback:target('graph-build'),prompt:'Build the graph first.'},
+  {selector:target('graph-save')}
+ ],
+ illustrations:[
+  {selector:target('illustrations-open')},
+  {selector:'#ill-preset',fallback:target('illustrations-open'),prompt:'Open Illustrations first.'},
+  {selector:target('illustrations-all'),fallback:target('illustrations-open'),prompt:'Open Illustrations first and choose a style.'},
+  {selector:target('cloud-download')}
+ ]
+};
+function clearHighlight(){document.querySelectorAll('.learning-highlight').forEach(e=>e.classList.remove('learning-highlight'))}
+function shownElement(selector:string|undefined){if(!selector)return null;return [...document.querySelectorAll<HTMLElement>(selector)].find(e=>{const rect=e.getBoundingClientRect();return rect.width>0&&rect.height>0&&getComputedStyle(e).visibility!=='hidden'&&!e.closest('[aria-hidden="true"]')})??null}
+
 const PROGRESS='cc-learning:steps';
 const STEP_KEY='cc-learning:instruction:';
-function storedStep(route:string,max:number){try{const n=Number(localStorage.getItem(STEP_KEY+route)||0);return Number.isInteger(n)?Math.max(0,Math.min(max-1,n)):0}catch{return 0}}
-function labelOf(e:HTMLElement){return [e.textContent?.trim(),e.getAttribute('aria-label'),e.getAttribute('title'),e.getAttribute('placeholder')].filter(Boolean).join(' ')}
+function storedStep(route:string,max:number){try{const done=JSON.parse(localStorage.getItem(PROGRESS)||'[]');if(done.includes(route))return 0;const n=Number(localStorage.getItem(STEP_KEY+route)||0);return Number.isInteger(n)?Math.max(0,Math.min(max-1,n)):0}catch{return 0}}
 export default function LearningGuide(){
  const pathname=usePathname(),slug=pathname.split('/')[2]||'traditional';
  const index=Math.max(0,LESSONS.findIndex(l=>l.route===slug)),lesson=LESSONS[index],next=LESSONS[index+1];
  const [open,setOpen]=useState(true),[completed,setCompleted]=useState<string[]>([]),[markers,setMarkers]=useState<string[]>([]),[hint,setHint]=useState('');
+ const guideRef=useRef<HTMLElement>(null);
  const [position,setPosition]=useState({route:'',n:0});
  const n=position.route===slug?Math.min(position.n,lesson.steps.length-1):0;
  const step=lesson.steps[n],last=n===lesson.steps.length-1;
  useEffect(()=>{const update=()=>setMarkers([...load().milestones]);update();try{setCompleted(JSON.parse(localStorage.getItem(PROGRESS)||'[]'));setOpen(localStorage.getItem('cc-learning:guide')!=='closed')}catch{}window.addEventListener('cc-learning-update',update);return()=>window.removeEventListener('cc-learning-update',update)},[]);
- useEffect(()=>{setPosition({route:slug,n:storedStep(slug,lesson.steps.length)});setHint('')},[slug,lesson.steps.length]);
+ useEffect(()=>{clearHighlight();setPosition({route:slug,n:storedStep(slug,lesson.steps.length)});setHint('');return clearHighlight},[slug,lesson.steps.length]);
+ useEffect(()=>{const guide=guideRef.current;if(!guide)return;const update=()=>{const bottom=Math.min(window.innerHeight-100,Math.max(0,guide.getBoundingClientRect().bottom));document.documentElement.style.setProperty('--learning-guide-bottom',bottom+'px')};const observer=new ResizeObserver(update);observer.observe(guide);window.addEventListener('scroll',update,{passive:true});window.addEventListener('resize',update);update();return()=>{observer.disconnect();window.removeEventListener('scroll',update);window.removeEventListener('resize',update);document.documentElement.style.removeProperty('--learning-guide-bottom')}},[]);
+
  const verified=!!lesson.check&&markers.includes(lesson.check);
- function complete(){const list=[...new Set([...completed,lesson.route])];setCompleted(list);try{localStorage.setItem(PROGRESS,JSON.stringify(list))}catch{}}
- function select(k:number){setPosition({route:slug,n:k});setHint('');try{localStorage.setItem(STEP_KEY+slug,String(k))}catch{}}
- function locate(i:Instruction){
-  document.querySelectorAll('.learning-highlight').forEach(e=>e.classList.remove('learning-highlight'));
-  let el=i.selector?document.querySelector<HTMLElement>(i.selector):null;
-  if(!el&&i.find){
-   const text=tr(i.find),candidates=[...document.querySelectorAll<HTMLElement>('main button, main input, main textarea, main select, main label, main [role="tab"], main h2, main h3, main [role="button"]')].filter(e=>!e.closest('[data-learning-guide]')&&e.getBoundingClientRect().width>0);
-   let matching=candidates.filter(e=>labelOf(e).includes(text));
-   if(i.within){const card=candidates.find(e=>e.tagName==='H3'&&e.textContent?.trim()===i.within);if(card){let parent=card.parentElement;while(parent&&!parent.querySelector('button'))parent=parent.parentElement;if(parent){const inner=matching.filter(e=>parent!.contains(e));if(inner.length)matching=inner;else{let outer=parent.parentElement;while(outer&&outer!==document.querySelector('main')){const found=matching.filter(e=>outer!.contains(e));if(found.length===1){matching=found;break}outer=outer.parentElement}}}}}
-   el=matching.find(e=>e.textContent?.trim()===text||e.getAttribute('aria-label')===text)||matching[matching.length-1]||null;
+ function complete(){clearHighlight();const list=[...new Set([...completed,lesson.route])];setCompleted(list);try{localStorage.setItem(PROGRESS,JSON.stringify(list))}catch{}}
+ function select(k:number){clearHighlight();setPosition({route:slug,n:k});setHint('');try{localStorage.setItem(STEP_KEY+slug,String(k))}catch{}}
+ function locate(){
+  clearHighlight();
+  const t=TARGETS[lesson.route]?.[n];if(!t){setHint('Follow the instruction shown above.');return}
+  let el=shownElement(t.selector),fallback=false;
+  const openNode=document.querySelector<HTMLElement>('[data-learning-node-panel="true"]');
+  let panelHint='';
+  if(openNode&&(lesson.route==='visual'||lesson.route==='visual-advanced')){
+   if(lesson.route==='visual'&&n===3&&openNode.dataset.learningNodeId?.startsWith('statein_')){
+    const formula=shownElement(target('node-formula'));el=formula?.parentElement??shownElement(target('node-close'));panelHint='Inspect the formula in the open state editor.';
+   } else {el=shownElement(target('node-close'));panelHint='Close the node editor first, then find the canvas control.'}
   }
-  if(el){el.classList.add('learning-highlight');el.scrollIntoView({behavior:'smooth',block:'center'});setHint('Look for the orange outline.');setTimeout(()=>el?.classList.remove('learning-highlight'),6000)}
-  else setHint('Open the relevant card or panel first, then try Find again.');
+  if(!el&&t.fallback){el=shownElement(t.fallback);fallback=!!el}
+  if(!el){setHint(t.prompt||'The control is not on screen. Return to the preceding step and try it first.');return}
+  el.classList.add('learning-highlight');
+  // Keep the actual target visible until the learner changes instructions. No expiring timeout.
+  // Do not hide the sidebar by horizontally scrolling the document.
+  el.scrollIntoView({behavior:'smooth',block:'center',inline:'nearest'});
+  if(panelHint)setHint(panelHint);
+  else if(t.prompt&&fallback)setHint(t.prompt+' The required control is highlighted.');
+  else if((el as HTMLButtonElement).disabled)setHint('The highlighted control is disabled. Complete its required fields or preceding action first.');
+  else setHint('The highlighted control is ready. Follow the instruction and press Done.');
  }
- const choose=(v:boolean)=>{setOpen(v);try{localStorage.setItem('cc-learning:guide',v?'open':'closed')}catch{}};
- return <section data-learning-guide className="sticky top-0 z-20 shrink-0 border-b border-indigo-200 bg-indigo-50 px-4 py-3 md:px-6" aria-label="Practice guide">
+ const choose=(v:boolean)=>{if(!v)clearHighlight();setOpen(v);try{localStorage.setItem('cc-learning:guide',v?'open':'closed')}catch{}};
+ return <section ref={guideRef} data-learning-guide className="sticky top-0 z-[60] shrink-0 border-b border-indigo-200 bg-indigo-50 px-4 py-3 md:px-6" aria-label="Practice guide">
   <div className="flex flex-wrap items-center justify-between gap-2"><div className="flex items-center gap-2 text-xs font-semibold text-indigo-700"><span>LEVEL {lesson.level} · LESSON {index+1}/{LESSONS.length}</span><span className="rounded bg-white px-2 py-0.5 text-indigo-800">{completed.length} completed</span></div><div className="flex gap-3 items-center"><button className="text-xs text-indigo-700 underline" onClick={()=>choose(!open)}>{open?'Hide guide':'Show guide'}</button><button className="text-xs text-muted hover:text-red-700" onClick={()=>{if(confirm('Reset the practice project and lessons? Your real Studio projects will not change.')){resetPractice();window.location.href='/learn'}}}>Reset</button></div></div>
   {open&&<div className="mt-2 max-w-5xl"><div className="flex flex-wrap gap-2 items-center"><h2 className="text-base font-semibold text-foreground">{lesson.title}</h2><span className="text-sm text-indigo-700 font-medium">Step {n+1} of {lesson.steps.length}</span></div>
    <div className="flex gap-1 my-2" aria-label="Lesson instructions">{lesson.steps.map((_,k)=><button key={k} onClick={()=>select(k)} className={'flex-1 max-w-16 h-1.5 rounded-full '+(k<=n?'bg-indigo-600':'bg-indigo-200')} aria-label={'Go to instruction '+(k+1)} aria-current={k===n?'step':undefined}/>)}</div>
@@ -119,10 +210,10 @@ export default function LearningGuide(){
      {step.result&&<p className="mt-1 text-sm text-muted"><strong>Look for:</strong> {step.result}</p>}
      {hint&&<p role="status" className="mt-1 text-xs text-indigo-700">{hint}</p>}
     </div>
-    {step.find&&<button onClick={()=>locate(step)} className="shrink-0 px-3 py-2 rounded-lg border border-indigo-200 text-sm font-semibold text-indigo-700 bg-indigo-50">Find control</button>}
+    {TARGETS[lesson.route]?.[n]&&<button onClick={locate} className="shrink-0 px-3 py-2 rounded-lg border border-indigo-200 text-sm font-semibold text-indigo-700 bg-indigo-50">Find control</button>}
    </div>
    <div className="mt-2 flex items-center flex-wrap gap-2">
-    {n>0?<button className="px-3 py-1.5 rounded-lg text-sm text-indigo-700" onClick={()=>select(n-1)}>Back one step</button>:index>0&&<Link className="px-3 py-1.5 rounded-lg text-sm text-indigo-700" href={'/learn/'+LESSONS[index-1].route}>Previous lesson</Link>}
+    {n>0?<button className="px-3 py-1.5 rounded-lg text-sm text-indigo-700" onClick={()=>select(n-1)}>Back one step</button>:index>0&&<Link className="px-3 py-1.5 rounded-lg text-sm text-indigo-700" href={'/learn/'+LESSONS[index-1].route} onClick={()=>{try{localStorage.removeItem(STEP_KEY+LESSONS[index-1].route)}catch{}}}>Previous lesson</Link>}
     {!last?<button onClick={()=>select(n+1)} className="px-3 py-2 rounded-lg text-sm font-semibold bg-accent text-white">Done · next step</button>:next?<Link onClick={complete} href={'/learn/'+next.route} className="px-3 py-2 rounded-lg text-sm font-semibold bg-accent text-white">Done · next lesson</Link>:<button onClick={complete} className="px-3 py-2 rounded-lg text-sm font-semibold bg-accent text-white">Finish training</button>}
     {verified&&<span className="text-xs font-medium text-emerald-700">✓ Practice action saved</span>}
     <details className="text-sm"><summary className="cursor-pointer text-indigo-700 font-medium">Why?</summary><p className="mt-2 max-w-xl text-muted">{lesson.why}</p></details>

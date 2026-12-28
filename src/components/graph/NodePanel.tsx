@@ -25,6 +25,7 @@ export interface NodePanelProps {
   onClose: () => void;
   onUpdate: (nodeId: string, field: string, value: unknown) => void;
   onDelete?: (nodeId: string) => void;
+  practice?: boolean;
 }
 
 const CONTENT_HINTS: Record<string, string> = {
@@ -58,7 +59,7 @@ function MiniIconBadge({ color, type }: { color: string; type: string }) {
   );
 }
 
-export default function NodePanel({ node, nodes, edges, onClose, onUpdate, onDelete }: NodePanelProps) {
+export default function NodePanel({ node, nodes, edges, onClose, onUpdate, onDelete, practice }: NodePanelProps) {
   const isOpen = !!node;
   const config = node ? NODE_TYPE_MAP[(node.data?.type as string) || node.type || ''] : null;
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -276,14 +277,16 @@ export default function NodePanel({ node, nodes, edges, onClose, onUpdate, onDel
 
   return (
     <div
-      className={`fixed inset-0 z-50 flex items-center justify-center transition-opacity duration-200 ${isOpen ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'}`}
+      data-learning-node-panel={practice&&isOpen?"true":undefined}
+      data-learning-node-id={practice&&isOpen?node?.id:undefined}
+      className={`${practice?"absolute inset-0 z-30 p-2":"fixed inset-0 z-50"} flex items-center justify-center transition-opacity duration-200 ${isOpen ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'}`}
     >
       {/* Backdrop */}
       <div className="absolute inset-0 bg-black/40 backdrop-blur-[2px]" onClick={handleBackdropClick} />
       {/* Panel */}
       <div
         className={`relative w-full max-w-5xl mx-4 bg-white rounded-2xl shadow-2xl flex flex-col transition-transform duration-200 ${isOpen ? 'scale-100' : 'scale-95'}`}
-        style={{ height: '85vh' }}
+        style={{ height: practice?'100%':'85vh',maxHeight:practice?'100%':undefined }}
       >
         {node && (
           <>
@@ -302,7 +305,7 @@ export default function NodePanel({ node, nodes, edges, onClose, onUpdate, onDel
                 <span className="text-[10px] text-gray-400 font-mono ml-2">{node.id}</span>
               </div>
               <button
-                onClick={onClose}
+                data-learning-target="node-close" aria-label={tr("Close")} onClick={onClose}
                 className="w-8 h-8 flex items-center justify-center rounded-lg text-gray-400 hover:text-gray-700 hover:bg-gray-100 transition-colors text-lg leading-none"
               >
                 &times;

@@ -128,7 +128,7 @@ function Generator() {
               placeholder={tr('A fundamentally decent man who slowly becomes a tyrant because he believes only he can save the city.')} />
           </div>
         )}
-        {mode === 'generate' && <button type="button" className={primary} disabled={busy || !description.trim()} onClick={() => void generate()}>{busy ? tr('Creating…') : tr('Generate the character')}</button>}
+        {mode === 'generate' && <button type="button" className={primary} disabled={busy || !description.trim()} data-learning-target="char-generate" onClick={() => void generate()}>{busy ? tr('Creating…') : tr('Generate the character')}</button>}
 
         {mode === 'interview' && (
           <div className="space-y-3">
@@ -196,7 +196,7 @@ function Generator() {
             <h2 id="h-keep" className="text-sm font-semibold text-foreground">{tr('Keep it')}</h2>
             <div className="flex flex-wrap items-center gap-3">
               <button type="button" className={secondary} onClick={() => download(fileName(identity.name), JSON.stringify(identity, null, 2))}>{tr('Download the character file')}</button>
-              <button type="button" className={primary} disabled={busy} onClick={() => void saveNew()}>{tr('Add to this project as a new character')}</button>
+              <button type="button" className={primary} disabled={busy} data-learning-target="char-save" onClick={() => void saveNew()}>{tr('Add to this project as a new character')}</button>
               {cast.length > 0 && (
                 <span className="flex items-center gap-2">
                   <select value={target} onChange={(e) => setTarget(e.target.value)} className={small} aria-label={tr('Existing character')}>

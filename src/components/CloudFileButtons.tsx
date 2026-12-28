@@ -41,7 +41,7 @@ export default function CloudFileButtons() {
   const button = 'px-4 py-2 rounded-lg text-sm font-medium border border-border text-foreground hover:bg-gray-50 transition-colors disabled:opacity-50 whitespace-nowrap';
   return (
     <div className="relative flex items-center gap-3">
-      {practice ? <button className={button} onClick={practiceExport}>{tr("Save cloud file")}</button> : activeProjectId && (
+      {practice ? <button data-learning-target="cloud-download" className={button} onClick={practiceExport}>{tr("Save cloud file")}</button> : activeProjectId && (
         <a href={`/api/v1/projects/${activeProjectId}/cloud-file`} className={button}>{tr("Save cloud file")}</a>
       )}
       <button type="button" className={button} disabled={busy || practice} title={practice?"Practice uses its own sample project":undefined} onClick={() => input.current?.click()}>

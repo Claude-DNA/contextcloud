@@ -250,7 +250,7 @@ function FlowEditorInner() {
       <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
         <h1 className="text-xl font-semibold">{currentDraftId ? tr("Edit flow") : tr("New flow")}</h1>
         <div className="flex items-center gap-3">
-          <button onClick={onSave} disabled={saving}
+          <button data-learning-target="flow-save" onClick={onSave} disabled={saving}
             className="px-4 py-2 text-sm border border-border rounded-lg hover:bg-gray-50 transition-colors disabled:opacity-50">
             {saving ? tr("Saving…") : tr("Save draft")}
           </button>
@@ -291,12 +291,12 @@ function FlowEditorInner() {
           {confirmReplace ? (
             <>
               <span className="text-sm text-muted">{tr("This replaces your current layers.")}</span>
-              <button onClick={draftFromProject} className="px-3 py-2 text-sm bg-accent text-white rounded-lg hover:bg-accent-hover">{tr("Replace them")}</button>
+              <button data-learning-target="flow-confirm-draft" onClick={draftFromProject} className="px-3 py-2 text-sm bg-accent text-white rounded-lg hover:bg-accent-hover">{tr("Replace them")}</button>
               <button onClick={() => setConfirmReplace(false)} className="px-3 py-2 text-sm border border-border rounded-lg hover:bg-white">{tr("Keep mine")}</button>
             </>
           ) : (
             <button
-              onClick={() => (chunks.some((c) => c.text.trim()) ? setConfirmReplace(true) : draftFromProject())}
+              data-learning-target="flow-draft" onClick={() => (chunks.some((c) => c.text.trim()) ? setConfirmReplace(true) : draftFromProject())}
               disabled={drafting || projectInfo?.items === 0}
               className="px-3 py-2 text-sm border border-accent text-accent rounded-lg hover:bg-accent/5 disabled:opacity-50">
               {drafting ? tr("Drafting…") : tr("Draft with AI")}
@@ -391,7 +391,7 @@ function FlowEditorInner() {
                         </select>
                       )}
                       {L.n !== 5 && (
-                        <input className={`${input} font-medium text-indigo-700`} value={c.extract ?? ''} aria-label={tr("Extract")}
+                        <input className={`${input} font-medium text-indigo-700`} value={c.extract ?? ''} data-learning-target={"flow-extract-"+c.layer} aria-label={tr("Extract")}
                           onChange={(e) => update(c.id, { extract: e.target.value })}
                           placeholder={L.n === 1 ? tr("Extract, up to 8 words: e.g. faithfulness∅audience") : tr("Extract (optional, up to 8 words)")} />
                       )}
@@ -400,7 +400,7 @@ function FlowEditorInner() {
                       {L.n === 2 && (
                         <div>
                           <textarea className={`${input} resize-y italic ${c.quote_unverified ? 'border-amber-400 bg-amber-50/40' : ''}`} rows={2}
-                            value={c.source_quote ?? ''} aria-label={tr("Quote from the source")}
+                            value={c.source_quote ?? ''} data-learning-target="flow-quote" aria-label={tr("Quote from the source")}
                             onChange={(e) => update(c.id, { source_quote: e.target.value, quote_unverified: false })}
                             placeholder={tr("Quote from the source, copied exactly")} />
                           {c.quote_unverified && (

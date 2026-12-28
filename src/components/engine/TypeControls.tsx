@@ -25,7 +25,7 @@ export default function TypeControls({ kind, value, cast, onChange, idPrefix }: 
   return (
     <fieldset className="space-y-2">
       <legend className={label}>{title}</legend>
-      <input id={`${idPrefix}-v`} type="range" min={0} max={1} step={0.05} value={shown} aria-label={title}
+      <input data-learning-target={"identity-"+kind} id={`${idPrefix}-v`} type="range" min={0} max={1} step={0.05} value={shown} aria-label={title}
         onChange={(e) => onChange({ value: Number(e.target.value), cast: members })} className="w-full accent-indigo-500" />
       <div className="flex justify-between gap-2 text-xs text-muted" aria-hidden="true"><span>{ends[0]}</span><span className="text-right">{ends[1]}</span></div>
       <p className="text-xs text-muted">

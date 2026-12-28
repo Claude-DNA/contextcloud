@@ -217,7 +217,7 @@ export default function StatePanel({
           {/* Live formula preview */}
           {previewStr && (
             <div style={{ borderRadius: 8, padding: '6px 10px', border: `1px solid ${previewColor}`, background: `${previewColor}15`, fontSize: 12, fontFamily: 'monospace', color: txt }}>
-              <span style={{ color: muted, fontSize: 10 }}>{tr("formula:")}{" "}</span>{previewStr}
+              <span data-learning-target="node-formula" style={{ color: muted, fontSize: 10 }}>{tr("formula:")}{" "}</span>{previewStr}
             </div>
           )}
 

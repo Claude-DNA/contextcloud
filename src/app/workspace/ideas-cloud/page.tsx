@@ -193,7 +193,7 @@ export default function IdeasCloudPage() {
                 >{tr("Clear All")}</button>
               )}
               <button
-                onClick={handleAdd}
+                data-learning-target="idea-add" onClick={handleAdd}
                 disabled={adding}
                 className="px-4 py-2 rounded-lg text-sm font-medium bg-accent text-white hover:bg-accent-hover transition-colors disabled:opacity-50"
               >
@@ -219,7 +219,7 @@ export default function IdeasCloudPage() {
               <div className="text-center py-16">
                 <p className="text-muted text-sm mb-4">{tr("No ideas yet -- add your first idea")}</p>
                 <button
-                  onClick={handleAdd}
+                  data-learning-target="idea-add" onClick={handleAdd}
                   className="px-4 py-2 rounded-lg text-sm font-medium bg-accent text-white hover:bg-accent-hover transition-colors"
                 >{tr("+ Add Idea")}</button>
               </div>

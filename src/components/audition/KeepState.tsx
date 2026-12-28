@@ -100,7 +100,7 @@ export default function KeepState({ formula, name, scene, context, take, onSaved
       <p className="mb-3 text-xs text-muted">{trFormula(formatFormula(formula))}{tr(": what you just auditioned.")}</p>
       <div role="group" aria-label={tr("Where to keep it")} className="mb-3 flex gap-1 text-xs">
         {([['library', 'Save to My Library'], ['scene', 'Use in a scene']] as const).map(([id, text]) => (
-          <button key={id} type="button" aria-pressed={mode === id} onClick={() => { setMode(id); setNote(null); }}
+          <button key={id} data-learning-target={"keep-"+id} type="button" aria-pressed={mode === id} onClick={() => { setMode(id); setNote(null); }}
             className={`rounded-full border px-3 py-1 ${mode === id ? 'border-accent bg-accent text-white' : 'border-border bg-white text-muted hover:text-foreground'}`}>{tr(text)}</button>
         ))}
       </div>
@@ -146,7 +146,7 @@ export default function KeepState({ formula, name, scene, context, take, onSaved
               </div>
             </div>
           )}
-          <button type="submit" disabled={busy || !sceneId || !characterId} className={`${button} bg-accent text-white hover:bg-accent-hover`}>{busy ? tr("Saving…") : tr("Use in this scene")}</button>
+          <button data-learning-target="keep-save" type="submit" disabled={busy || !sceneId || !characterId} className={`${button} bg-accent text-white hover:bg-accent-hover`}>{busy ? tr("Saving…") : tr("Use in this scene")}</button>
         </form>
       )}
       {note && <p role="status" className={`mt-3 text-sm ${note.ok ? 'text-green-800' : 'text-red-700'}`}>{tr(note.text)}</p>}
