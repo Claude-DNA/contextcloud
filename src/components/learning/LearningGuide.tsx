@@ -1,47 +1,135 @@
 'use client';
-import { useEffect,useState } from 'react';
+import { useEffect, useState } from 'react';
 import { usePathname } from 'next/navigation';
 import Link from 'next/link';
-import { load,save,resetPractice,SOURCE } from '@/lib/learning/data';
+import { load, resetPractice, SOURCE } from '@/lib/learning/data';
 import { tr } from '@/i18n/client';
-const LESSONS=[
- {route:'traditional',level:1,title:'Read in five layers',action:'Click Draft with AI. Review the five layers, then check L2’s quote against the source. Save the draft.',control:'Draft with AI',why:'A Flow helps readers and AI choose the detail they need. L1 is the gist; L2 supports it with evidence; L3 connects it to other works; L4 explains its meaning; L5 holds the source and notes.',check:'flow-saved'},
- {route:'arc-cloud',level:2,title:'Build the story’s backbone',action:'Find the four scenes in Arc Cloud. Click + Add Scene and write a short new turning point (for example, a building inspector arrives). Save it. This is an alternate practice version, not a change to the original fairy tale.',control:'+ Add Scene',why:'A scene is an event that changes the story. Keep it separate from the place where it happens.',check:'cloud-edit'},
- {route:'characters-cloud',level:2,title:'Describe the people',action:'Open the First pig card. Use Edit to add what he wants and what he fears. Save your change.',control:'Edit',why:'A character card describes who someone is. An event belongs in Arc; a temporary feeling belongs in a state.'},
- {route:'scenes-cloud',level:2,title:'Describe the places',action:'Open Stage. Find the brick house and edit a detail, such as its door or chimney.',control:'Edit',why:'Stage contains locations: where a scene takes place. The scene itself is what happens there.'},
- {route:'world-cloud',level:2,title:'Define the rules',action:'Read the wolf’s breath rule. Add a limitation or a new rule using + Add World.',control:'+ Add World',why:'World says what is possible, impossible or normal in the story. A rule stays reusable across scenes.'},
- {route:'ideas-cloud',level:2,title:'Find an idea',action:'Review the idea about preparation. Add a contrasting idea: immediate comfort versus long-term safety.',control:'+ Add',why:'Ideas tell us what the events mean. A useful idea names a tension, not just a plot fact.'},
- {route:'references-cloud',level:2,title:'Add a useful reference',action:'Read The Ant and the Grasshopper card. Add a reference and say what technique or idea you borrow.',control:'+ Add References',why:'A reference connects one work to another for a reason. Borrow a technique, not the other character’s identity.'},
- {route:'visual',level:2,title:'See the story as a graph',action:'Click Build graph, choose the story beats, and confirm. Select a scene and follow its character, state and world connections.',control:'Build graph',why:'The graph shows which elements matter in each scene and how states carry forward. Click a state node to inspect the formula. It is a map, not an illustration.',check:'graph'},
- {route:'character-generator',level:3,title:'Create a new character',action:'Choose Generate. Enter “A building inspector who wants to protect the pigs.” Click Generate the character, review the traits, try the sandbox, and add the character to the project.',control:'Generate',why:'Drives, fears and values define who a character is. Temperature changes predictability; persistence changes how long feelings last. Interview asks questions; Extract from a text reconstructs an existing identity.',check:'identity'},
- {route:'audition',level:3,title:'Audition the character',action:'Cast First pig and Third pig from the State library. Adjust their weights. Enter Hazel, who she is, and a scene at the brick house. Press Audition. Try Direct the actor. Under Keep this state, choose Use in a scene and pin Hazel to the scene you added.',control:'State library',why:'Cast emotional states, not identities. The same person can feel fear, hope or shame while showing calm. Plus joins felt emotions; minus marks a missing or suppressed feeling; × shows the outward mask. A take is rehearsal until you keep it.',check:'kept'},
- {route:'visual-advanced',level:3,title:'Review the adapted scene',action:'Build graph again. Find Hazel and her pinned state, then save the graph.',control:'Build graph',why:'When the story changes, review the connections and states. Alternatives let you explore a different choice without automatically replacing the original.',check:'graph-saved'},
- {route:'illustrations',level:3,title:'Give the world a visual style',action:'Open Illustrations, choose a preset and click Illustrate all. Save cloud file to keep your practice project.',control:'Illustrations',why:'A shared style keeps the visual world coherent. Studio can seek suitable public-domain pictures or make new ones. Here the pictures are prepared examples, not live image generation.',check:'illustration'},
-] as const;
-type Lesson=typeof LESSONS[number];
+
+type Instruction = { action: string; find?: string; selector?: string; within?: string; example?: string; result?: string };
+type Lesson = { route: string; level: 1|2|3; title: string; steps: Instruction[]; why: string; check?: string };
+const LESSONS: Lesson[] = [
+ {route:'traditional',level:1,title:'Create your first Flow',check:'flow-saved',steps:[
+  {action:'Click Draft with AI.',find:'Draft with AI',result:'Five editable layers appear below.'},
+  {action:'In L1, replace the Extract field with this short essence.',selector:'#l1',find:'L1 · Abstract Associations',example:'preparation → safety',result:'L1 gives the reader the main idea in a few words.'},
+  {action:'Open Read source below. In L2, compare Quote from the source with the original sentence.',selector:'#l2',find:'L2 · Ideas & Evidence',example:'The wolf tried again, but the brick house held.',result:'The quotation supports the claim that the house resisted the attack; it does not prove every interpretation.'},
+  {action:'Review L3 Connections, L4 Synthesis, and L5 Full Narrative & Meta. Then click Save draft.',find:'Save draft',result:'The draft is stored in this practice project. Publish is disabled.'}
+ ],why:'A Flow is a reading of a work in five layers. L1: gist. L2: evidence. L3: connections. L4: interpretation. L5: source text and notes. Navigator retrieves only the relevant detail; when the text does not answer a question, it must say so.'},
+ {route:'arc-cloud',level:2,title:'Add an event to the Arc',check:'cloud-edit',steps:[
+  {action:'Select the scene “The brick house holds.” Read what happens and expand its attached items.',find:'The brick house holds',result:'The scene links to the pigs, the brick house, a world rule and an idea.'},
+  {action:'Click + Add Scene.',find:'+ Add Scene',result:'A New Scene form opens.'},
+  {action:'Enter a title in Story beat and a description in the field below it.',find:'Story beat…',example:'The building inspector arrives',result:'For the description: Hazel arrives at the brick house and warns the pigs.'},
+  {action:'Click Save. Find the new event in Story Structure.',find:'Save',result:'Your practice version now has a fifth scene. The original fairy tale is unchanged.'}
+ ],why:'Arc holds events, not places. A scene is a turning point. The inspector is an alternative to the original plot; keeping the original separate lets us explore without rewriting it.'},
+ {route:'characters-cloud',level:2,title:'Edit a character card',steps:[
+  {action:'Find First pig and click Edit on that card.',find:'Edit',within:'First pig',result:'The character card opens for editing.'},
+  {action:'Replace or expand the description to show what he wants and fears.',find:'Describe this character',example:'Wants a quick home; fears losing his shelter.'},
+  {action:'Click Save.',find:'Save',result:'Your description appears on the First pig card.'}
+ ],why:'A character card says who someone is, what drives them and how they change. A particular event belongs in Arc; a feeling in a particular moment belongs in a state.'},
+ {route:'scenes-cloud',level:2,title:'Describe a location',steps:[
+  {action:'Find Brick house and click Edit.',find:'Edit',within:'Brick house'},
+  {action:'Add a physical detail to its description.',example:'The heavy wooden door closes firmly. A chimney leads from the hearth to the roof.',result:'Describe the place itself, not an event.'},
+  {action:'Click Save.',find:'Save',result:'The stage card now contains reusable details.'}
+ ],why:'Stage holds places. Arc holds what happens in them. The brick house can appear in more than one scene without needing to describe it again.'},
+ {route:'world-cloud',level:2,title:'Set a world rule',steps:[
+  {action:'Read the card “The wolf’s extraordinary breath.”',find:'The wolf’s extraordinary breath'},
+  {action:'Click + Add World.',find:'+ Add World',result:'The new item form opens.'},
+  {action:'Enter a title and a rule in the description.',example:'The wolf cannot break brick walls',result:'A rule describes what can or cannot happen in this world.'},
+  {action:'Click Save.',find:'Save',result:'The new rule is visible in World.'}
+ ],why:'World defines the limits and logic of the story. These rules remain available whenever the story visits the relevant situation.'},
+ {route:'ideas-cloud',level:2,title:'Add an idea',steps:[
+  {action:'Click + Add.',find:'+ Add',result:'The idea editor opens.'},
+  {action:'Enter a theme or conflict in the idea editor.',example:'Immediate comfort versus long-term safety.'},
+  {action:'Save the idea.',find:'Save',result:'The idea is available to link to story scenes.'}
+ ],why:'An idea describes the meaning or tension that the events express. The pigs choosing materials is an event; comfort versus safety is the underlying idea.'},
+ {route:'references-cloud',level:2,title:'Record an outside reference',steps:[
+  {action:'Read The Ant and the Grasshopper card.',find:'The Ant and the Grasshopper',result:'Notice that it explains the connection rather than just naming a work.'},
+  {action:'Click + Add References.',find:'+ Add References'},
+  {action:'Enter a title and say what you borrow in the description.',example:'Little Red Riding Hood — a wolf uses deception instead of force.'},
+  {action:'Click Save.',find:'Save',result:'The reference adds a creative technique to the project.'}
+ ],why:'A reference explains the specific idea, mood or technique you want to borrow. It is not an instruction to copy a story or character.'},
+ {route:'visual',level:2,title:'Build the visual story graph',check:'graph',steps:[
+  {action:'Click Build graph in the canvas toolbar.',find:'Build graph'},
+  {action:'Leave the five beats checked, then click Build graph in the dialog.',find:'Build graph',result:'Scene nodes and their connections appear on the canvas.'},
+  {action:'Click Fit View to see the connected graph.',find:'Fit View',result:'Follow the scene chain and see the state, place and rule nodes.'},
+  {action:'Select the Entering state node and inspect its formula.',find:'Entering state',result:'The formula distinguishes feelings from the emotion shown to others.'}
+ ],why:'The graph visualizes the connections between events, people, states, rules and ideas. A state is a character’s condition in a specific moment, not a second identity.'},
+ {route:'character-generator',level:3,title:'Generate and save Hazel',check:'identity',steps:[
+  {action:'Choose Generate and enter this idea in the description field.',selector:'#desc',find:'Your idea, in a sentence or two',example:'A building inspector who wants to protect the pigs.'},
+  {action:'Click Generate the character.',find:'Generate the character',result:'Hazel appears with an editable identity.'},
+  {action:'Scroll to Temperature and move its slider. Watch the test responses in Try them in a situation.',find:'Temperature: how predictable',result:'A higher temperature makes responses less predictable.'},
+  {action:'Click Add to this project as a new character.',find:'Add to this project as a new character',result:'Hazel is now in the Characters cloud.'}
+ ],why:'Drives, fears and values define a portable identity. Temperature changes predictability; persistence changes how long feelings last. Generate starts with an idea; Interview asks questions; Extract from a text reconstructs a character from existing material.'},
+ {route:'audition',level:3,title:'Cast, audition and keep a state',check:'kept',steps:[
+  {action:'In State library, click First pig and Third pig. Change their Weight sliders.',find:'State library',result:'The mix formula changes as you adjust the weights.'},
+  {action:'Enter Hazel in Your character and “A building inspector” in Who they are.',find:'Your character'},
+  {action:'Describe the scene in the scene field.',find:'Scene: where, who else is there, what is happening',example:'At the brick house, the brothers arrive frightened and the wolf approaches.'},
+  {action:'Click Audition.',find:'Audition',result:'A prepared sample performance appears.'},
+  {action:'Enter a direction in the note field. Click Direct the actor.',find:'What happens next, or a note to the actor',example:'Quieter, hide the fear.',result:'Compare the new take with the previous one.'},
+  {action:'Under Keep this state, click Use in a scene, choose your inspector scene and Hazel, then click Use in this scene.',find:'Use in a scene',result:'The state is pinned to Hazel in that scene.'}
+ ],why:'Cast states, not identities. Plus joins felt emotions, minus marks a missing or suppressed feeling, × is the outward mask. A take is a rehearsal; keeping the state makes it available for the selected scene.'},
+ {route:'visual-advanced',level:3,title:'See Hazel in the graph',check:'graph-saved',steps:[
+  {action:'Click Build graph and confirm the selected beats.',find:'Build graph'},
+  {action:'Click Fit View. Find Hazel and her pinned state by The building inspector arrives.',find:'Fit View',result:'The graph now includes the new character and the state you kept.'},
+  {action:'Click Save in the graph toolbar.',find:'Save',result:'The adapted graph is saved in your practice drafts.'}
+ ],why:'Review how a choice changes the context and its consequences. Rebuilding should preserve states you intentionally pinned.'},
+ {route:'illustrations',level:3,title:'Illustrate your project',check:'illustration',steps:[
+  {action:'Click Illustrations.',find:'Illustrations',result:'The project-wide style panel opens.'},
+  {action:'Choose Graphic novel from Start from a preset.',find:'Start from a preset',result:'The selection becomes the style for the whole project.'},
+  {action:'Click Illustrate all.',find:'Illustrate all',result:'Prepared sample pictures appear on your cards. No image model or credits are used.'},
+  {action:'Click Save cloud file to download your practice project.',find:'Save cloud file',result:'You can import this file later into a real Studio project.'}
+ ],why:'A project-wide visual style helps maintain continuity. In Studio, the image tools can select suitable public-domain art or generate original pictures in that style. This tutorial uses prepared visual examples.'}
+];
+
 const PROGRESS='cc-learning:steps';
+const STEP_KEY='cc-learning:instruction:';
+function storedStep(route:string,max:number){try{const n=Number(localStorage.getItem(STEP_KEY+route)||0);return Number.isInteger(n)?Math.max(0,Math.min(max-1,n)):0}catch{return 0}}
+function labelOf(e:HTMLElement){return [e.textContent?.trim(),e.getAttribute('aria-label'),e.getAttribute('title'),e.getAttribute('placeholder')].filter(Boolean).join(' ')}
 export default function LearningGuide(){
- const pathname=usePathname(),slug=pathname.split('/')[2]||'traditional';const index=LESSONS.findIndex(x=>x.route===slug);const step:Lesson=LESSONS[Math.max(0,index)];
+ const pathname=usePathname(),slug=pathname.split('/')[2]||'traditional';
+ const index=Math.max(0,LESSONS.findIndex(l=>l.route===slug)),lesson=LESSONS[index],next=LESSONS[index+1];
  const [open,setOpen]=useState(true),[completed,setCompleted]=useState<string[]>([]),[markers,setMarkers]=useState<string[]>([]),[hint,setHint]=useState('');
+ const [position,setPosition]=useState({route:'',n:0});
+ const n=position.route===slug?Math.min(position.n,lesson.steps.length-1):0;
+ const step=lesson.steps[n],last=n===lesson.steps.length-1;
  useEffect(()=>{const update=()=>setMarkers([...load().milestones]);update();try{setCompleted(JSON.parse(localStorage.getItem(PROGRESS)||'[]'));setOpen(localStorage.getItem('cc-learning:guide')!=='closed')}catch{}window.addEventListener('cc-learning-update',update);return()=>window.removeEventListener('cc-learning-update',update)},[]);
- useEffect(()=>{setHint('')},[slug]);
- const hasCheck='check' in step;
- const verified=hasCheck&&markers.includes(step.check);
- const next=LESSONS[index+1];
- function complete(){const list=[...new Set([...completed,step.route])];setCompleted(list);try{localStorage.setItem(PROGRESS,JSON.stringify(list))}catch{}}
- function locate(){document.querySelectorAll('.learning-highlight').forEach(e=>e.classList.remove('learning-highlight'));const candidates=[...document.querySelectorAll<HTMLElement>('main button, main input, main label, main summary, main [role="tab"], main input[aria-label]')];const text=tr(step.control);const el=candidates.find(e=>!e.closest('[data-learning-guide]')&&(e.textContent?.trim().includes(text)||e.getAttribute('aria-label')?.includes(text)||e.getAttribute('title')?.includes(text))&&e.getBoundingClientRect().width>0);if(el){el.classList.add('learning-highlight');el.scrollIntoView({behavior:'smooth',block:'center'});setHint('The highlighted control is ready.');setTimeout(()=>el.classList.remove('learning-highlight'),5000)}else setHint('Use the real workspace below. Expand the relevant card or panel to find that control.')}
+ useEffect(()=>{setPosition({route:slug,n:storedStep(slug,lesson.steps.length)});setHint('')},[slug,lesson.steps.length]);
+ const verified=!!lesson.check&&markers.includes(lesson.check);
+ function complete(){const list=[...new Set([...completed,lesson.route])];setCompleted(list);try{localStorage.setItem(PROGRESS,JSON.stringify(list))}catch{}}
+ function select(k:number){setPosition({route:slug,n:k});setHint('');try{localStorage.setItem(STEP_KEY+slug,String(k))}catch{}}
+ function locate(i:Instruction){
+  document.querySelectorAll('.learning-highlight').forEach(e=>e.classList.remove('learning-highlight'));
+  let el=i.selector?document.querySelector<HTMLElement>(i.selector):null;
+  if(!el&&i.find){
+   const text=tr(i.find),candidates=[...document.querySelectorAll<HTMLElement>('main button, main input, main textarea, main select, main label, main [role="tab"], main h2, main h3, main [role="button"]')].filter(e=>!e.closest('[data-learning-guide]')&&e.getBoundingClientRect().width>0);
+   let matching=candidates.filter(e=>labelOf(e).includes(text));
+   if(i.within){const card=candidates.find(e=>e.tagName==='H3'&&e.textContent?.trim()===i.within);if(card){let parent=card.parentElement;while(parent&&!parent.querySelector('button'))parent=parent.parentElement;if(parent){const inner=matching.filter(e=>parent!.contains(e));if(inner.length)matching=inner;else{let outer=parent.parentElement;while(outer&&outer!==document.querySelector('main')){const found=matching.filter(e=>outer!.contains(e));if(found.length===1){matching=found;break}outer=outer.parentElement}}}}}
+   el=matching.find(e=>e.textContent?.trim()===text||e.getAttribute('aria-label')===text)||matching[matching.length-1]||null;
+  }
+  if(el){el.classList.add('learning-highlight');el.scrollIntoView({behavior:'smooth',block:'center'});setHint('Look for the orange outline.');setTimeout(()=>el?.classList.remove('learning-highlight'),6000)}
+  else setHint('Open the relevant card or panel first, then try Find again.');
+ }
  const choose=(v:boolean)=>{setOpen(v);try{localStorage.setItem('cc-learning:guide',v?'open':'closed')}catch{}};
- return <section data-learning-guide className="shrink-0 bg-indigo-50 border-b border-indigo-200 px-4 py-3 md:px-6" aria-label="Practice guide">
-  <div className="flex flex-wrap items-center justify-between gap-2"><p className="text-xs font-semibold text-indigo-700">PRACTICE · sample AI responses · {completed.length}/{LESSONS.length} lessons · Level {step.level} of 3</p><div className="flex gap-3 items-center"><button className="text-xs text-indigo-700 underline" onClick={()=>choose(!open)}>{open?'Hide guide':'Show guide'}</button><button className="text-xs text-muted hover:text-red-700" onClick={()=>{if(confirm('Reset the practice project and lessons? Your real Studio projects will not change.')){resetPractice();window.location.href='/learn'}}}>Reset practice</button></div></div>
-  {open&&<div className="mt-2 max-w-5xl"><div className="flex flex-wrap items-center gap-2"><h2 className="font-semibold text-foreground text-base">{step.title}</h2>{verified&&<span className="text-xs font-medium text-emerald-700">✓ Practice action saved</span>}</div><p className="text-sm mt-1 max-w-3xl">{step.action}</p>
-   <details className="mt-2 text-sm"><summary className="cursor-pointer text-indigo-700 font-medium">Why are we doing this?</summary><p className="mt-1 max-w-3xl text-muted">{step.why}</p></details>
-   {step.level===1&&<details className="mt-2 text-sm"><summary className="cursor-pointer text-indigo-700 font-medium">Read the original practice text</summary><p className="whitespace-pre-line mt-2 text-muted max-w-3xl">{SOURCE}</p><p className="mt-1 text-xs text-muted">Navigator retrieves the relevant source passage within an agent’s token budget. It cannot answer questions the source never states. <a href="https://contextube.ai/for-agents" target="_blank" rel="noopener" className="underline">ConteXtube agent guide</a>.</p></details>}
-   <div className="mt-3 flex gap-2 flex-wrap items-center"><button onClick={locate} className="px-3 py-1.5 rounded-lg border border-indigo-200 text-sm text-indigo-700 bg-white">Show control</button>{index>0&&<Link className="px-3 py-1.5 rounded-lg text-sm text-indigo-700" href={'/learn/'+LESSONS[index-1].route}>Previous</Link>}
-    {next?<Link onClick={complete} href={'/learn/'+next.route} className="px-3 py-1.5 rounded-lg text-sm bg-accent text-white">Mark done & next</Link>:<button onClick={complete} className="px-3 py-1.5 rounded-lg text-sm bg-accent text-white">Finish training</button>}
-    {hasCheck&&!verified&&<span className="text-xs text-muted">Try the action first. You can still navigate freely.</span>}{hint&&<span role="status" className="text-xs text-indigo-700">{hint}</span>}
+ return <section data-learning-guide className="sticky top-0 z-20 shrink-0 border-b border-indigo-200 bg-indigo-50 px-4 py-3 md:px-6" aria-label="Practice guide">
+  <div className="flex flex-wrap items-center justify-between gap-2"><div className="flex items-center gap-2 text-xs font-semibold text-indigo-700"><span>LEVEL {lesson.level} · LESSON {index+1}/{LESSONS.length}</span><span className="rounded bg-white px-2 py-0.5 text-indigo-800">{completed.length} completed</span></div><div className="flex gap-3 items-center"><button className="text-xs text-indigo-700 underline" onClick={()=>choose(!open)}>{open?'Hide guide':'Show guide'}</button><button className="text-xs text-muted hover:text-red-700" onClick={()=>{if(confirm('Reset the practice project and lessons? Your real Studio projects will not change.')){resetPractice();window.location.href='/learn'}}}>Reset</button></div></div>
+  {open&&<div className="mt-2 max-w-5xl"><div className="flex flex-wrap gap-2 items-center"><h2 className="text-base font-semibold text-foreground">{lesson.title}</h2><span className="text-sm text-indigo-700 font-medium">Step {n+1} of {lesson.steps.length}</span></div>
+   <div className="flex gap-1 my-2" aria-label="Lesson instructions">{lesson.steps.map((_,k)=><button key={k} onClick={()=>select(k)} className={'flex-1 max-w-16 h-1.5 rounded-full '+(k<=n?'bg-indigo-600':'bg-indigo-200')} aria-label={'Go to instruction '+(k+1)} aria-current={k===n?'step':undefined}/>)}</div>
+   <div className="rounded-lg border border-indigo-200 bg-white p-3 flex flex-wrap gap-3 items-start justify-between">
+    <div className="min-w-0 flex-1"><div className="flex gap-2 items-start"><span className="shrink-0 rounded bg-indigo-600 text-white px-2 text-sm font-bold">{n+1}</span><p className="font-semibold text-sm sm:text-base text-foreground">{step.action}</p></div>
+     {step.example&&<div className="mt-2 flex items-center gap-2 flex-wrap"><span className="text-xs font-semibold text-muted">TRY THIS:</span><code className="px-2 py-1 rounded bg-indigo-50 text-sm text-indigo-900 break-words whitespace-pre-wrap">{step.example}</code><button className="text-xs text-indigo-700 underline" onClick={async()=>{try{await navigator.clipboard.writeText(step.example!);setHint('Example copied. Paste it into the field.')}catch{setHint('Select and copy the example text manually.')}}}>Copy</button></div>}
+     {step.result&&<p className="mt-1 text-sm text-muted"><strong>Look for:</strong> {step.result}</p>}
+     {hint&&<p role="status" className="mt-1 text-xs text-indigo-700">{hint}</p>}
+    </div>
+    {step.find&&<button onClick={()=>locate(step)} className="shrink-0 px-3 py-2 rounded-lg border border-indigo-200 text-sm font-semibold text-indigo-700 bg-indigo-50">Find control</button>}
    </div>
-   <details className="mt-2 text-xs text-muted"><summary className="cursor-pointer font-medium">All lessons</summary><div className="mt-2 flex flex-wrap gap-2">{LESSONS.map(l=><Link key={l.route} href={'/learn/'+l.route} className="px-2 py-1 bg-white border rounded text-indigo-700">{completed.includes(l.route)?'✓ ':''}{l.level} · {l.title}</Link>)}</div></details>
-   {completed.length===LESSONS.length&&<p className="mt-3 text-sm font-semibold text-emerald-700">Training complete. You already know the Studio workspace. Exit practice to create your own project.</p>}
+   <div className="mt-2 flex items-center flex-wrap gap-2">
+    {n>0?<button className="px-3 py-1.5 rounded-lg text-sm text-indigo-700" onClick={()=>select(n-1)}>Back one step</button>:index>0&&<Link className="px-3 py-1.5 rounded-lg text-sm text-indigo-700" href={'/learn/'+LESSONS[index-1].route}>Previous lesson</Link>}
+    {!last?<button onClick={()=>select(n+1)} className="px-3 py-2 rounded-lg text-sm font-semibold bg-accent text-white">Done · next step</button>:next?<Link onClick={complete} href={'/learn/'+next.route} className="px-3 py-2 rounded-lg text-sm font-semibold bg-accent text-white">Done · next lesson</Link>:<button onClick={complete} className="px-3 py-2 rounded-lg text-sm font-semibold bg-accent text-white">Finish training</button>}
+    {verified&&<span className="text-xs font-medium text-emerald-700">✓ Practice action saved</span>}
+    <details className="text-sm"><summary className="cursor-pointer text-indigo-700 font-medium">Why?</summary><p className="mt-2 max-w-xl text-muted">{lesson.why}</p></details>
+    {lesson.level===1&&<details className="text-sm"><summary className="cursor-pointer text-indigo-700 font-medium">Read source</summary><p className="whitespace-pre-line mt-2 text-muted max-w-3xl">{SOURCE}</p><p className="mt-2 text-xs text-muted"><a href="https://contextube.ai/for-agents" target="_blank" rel="noopener" className="underline">ConteXtube agent guide</a></p></details>}
+    <details className="text-xs text-muted"><summary className="cursor-pointer font-medium">All lessons</summary><div className="mt-2 flex flex-wrap gap-2 max-w-3xl">{LESSONS.map(l=><Link key={l.route} href={'/learn/'+l.route} className="px-2 py-1 bg-white border rounded text-indigo-700">{completed.includes(l.route)?'✓ ':''}{l.level} · {l.title}</Link>)}</div></details>
+   </div>
+   {completed.length===LESSONS.length&&<p className="mt-2 text-sm font-semibold text-emerald-700">Training complete. Exit practice to create your own project.</p>}
   </div>}
  </section>
 }

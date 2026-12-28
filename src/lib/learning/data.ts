@@ -44,7 +44,7 @@ const SAMPLE_STATES:CastState[] = [
 ];
 export const SAMPLE_FLOW:FlowChunk[]=[
  {id:'learn-l1',layer:1,type:'idea',extract:'preparation → shared safety',text:'Preparation and cooperation protect the vulnerable.',importance:.9},
- {id:'learn-l2',layer:2,type:'idea',text:'The third pig’s longer preparation protects all three brothers.',source_quote:'The wolf tried again, but the brick house held.',importance:.9},
+ {id:'learn-l2',layer:2,type:'idea',text:'The brick house withstands the wolf’s attack.',source_quote:'The wolf tried again, but the brick house held.',importance:.9},
  {id:'learn-l3',layer:3,type:'idea',text:'Like the Ant and the Grasshopper, the tale contrasts immediate ease with preparation.',links:['The Ant and the Grasshopper']},
  {id:'learn-l4',layer:4,type:'idea',text:'The story moves beyond individual prudence: the third pig’s shelter becomes a shared refuge.'},
  {id:'learn-l5',layer:5,type:'meta',text:'Original short retelling of the traditional folk tale, prepared for the learning project.'}
