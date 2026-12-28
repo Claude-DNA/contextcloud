@@ -1,5 +1,7 @@
 'use client';
 
+import { studioFetch } from '@/lib/learning/client';
+
 import { tr } from '@/i18n/client';
 import { useState, useEffect, useCallback } from 'react';
 import Sidebar from '@/components/Sidebar';
@@ -41,7 +43,7 @@ export default function IdeasCloudPage() {
 
   const fetchIdeas = useCallback(async () => {
     try {
-      const res = await fetch(`/api/v1/ideas${projectQs}`);
+      const res = await studioFetch(`/api/v1/ideas${projectQs}`);
       const data = await res.json();
       const fetchedIdeas: Idea[] = data.ideas || [];
       setIdeas(fetchedIdeas);
@@ -51,7 +53,7 @@ export default function IdeasCloudPage() {
       await Promise.all(
         fetchedIdeas.map(async (idea) => {
           try {
-            const tRes = await fetch(`/api/v1/ideas/${idea.id}/transformations`);
+            const tRes = await studioFetch(`/api/v1/ideas/${idea.id}/transformations`);
             const tData = await tRes.json();
             counts[idea.id] = (tData.transformations || []).length;
           } catch {
@@ -82,7 +84,7 @@ export default function IdeasCloudPage() {
     try {
       if (!updated.id) {
         // New idea — create via POST
-        const res = await fetch('/api/v1/ideas', {
+        const res = await studioFetch('/api/v1/ideas', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ text: updated.text, project_id: activeProjectId }),
@@ -93,7 +95,7 @@ export default function IdeasCloudPage() {
         }
       } else {
         // Existing idea — update via PUT
-        const res = await fetch(`/api/v1/ideas/${updated.id}`, {
+        const res = await studioFetch(`/api/v1/ideas/${updated.id}`, {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ text: updated.text }),
@@ -110,7 +112,7 @@ export default function IdeasCloudPage() {
 
   const handleDeleteIdea = async (id: string) => {
     try {
-      await fetch(`/api/v1/ideas/${id}`, { method: 'DELETE' });
+      await studioFetch(`/api/v1/ideas/${id}`, { method: 'DELETE' });
       await fetchIdeas();
       setEditModalIdea(null);
     } catch (err) {
@@ -121,7 +123,7 @@ export default function IdeasCloudPage() {
   const handleWeightSave = async (updates: any[]) => {
     try {
       for (const u of updates) {
-        await fetch(`/api/v1/ideas/${u.id}`, {
+        await studioFetch(`/api/v1/ideas/${u.id}`, {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ weight: u.weight, locked: u.locked }),
@@ -155,7 +157,7 @@ export default function IdeasCloudPage() {
       const text = await file.text();
       const lines = text.split('\n').filter((l) => l.trim());
       for (const line of lines) {
-        await fetch('/api/v1/ideas', {
+        await studioFetch('/api/v1/ideas', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ text: line.trim(), project_id: activeProjectId }),
@@ -184,14 +186,14 @@ export default function IdeasCloudPage() {
                 <button
                   onClick={async () => {
                     if (!confirm(activeProjectId ? tr("Delete all ideas in this project? This cannot be undone.") : tr("Delete ALL ideas in every project? This cannot be undone."))) return;
-                    await fetch(`/api/v1/ideas?all=true${activeProjectId ? `&project_id=${activeProjectId}` : ''}`, { method: 'DELETE' });
+                    await studioFetch(`/api/v1/ideas?all=true${activeProjectId ? `&project_id=${activeProjectId}` : ''}`, { method: 'DELETE' });
                     setIdeas([]);
                   }}
                   className="px-4 py-2 rounded-lg text-sm font-medium border border-red-200 text-red-500 hover:bg-red-50 transition-colors"
                 >{tr("Clear All")}</button>
               )}
               <button
-                onClick={handleAdd}
+                data-learning-target="idea-add" onClick={handleAdd}
                 disabled={adding}
                 className="px-4 py-2 rounded-lg text-sm font-medium bg-accent text-white hover:bg-accent-hover transition-colors disabled:opacity-50"
               >
@@ -217,7 +219,7 @@ export default function IdeasCloudPage() {
               <div className="text-center py-16">
                 <p className="text-muted text-sm mb-4">{tr("No ideas yet -- add your first idea")}</p>
                 <button
-                  onClick={handleAdd}
+                  data-learning-target="idea-add" onClick={handleAdd}
                   className="px-4 py-2 rounded-lg text-sm font-medium bg-accent text-white hover:bg-accent-hover transition-colors"
                 >{tr("+ Add Idea")}</button>
               </div>

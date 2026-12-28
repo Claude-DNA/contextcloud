@@ -1,5 +1,7 @@
 'use client';
 
+import { studioFetch } from '@/lib/learning/client';
+
 import { tr } from '@/i18n/client';
 import { useState, useEffect, useCallback } from 'react';
 
@@ -27,7 +29,7 @@ export default function TransformationsModal({ idea, onClose }: TransformationsM
 
   const fetchTransformations = useCallback(async () => {
     try {
-      const res = await fetch(`/api/v1/ideas/${idea.id}/transformations`);
+      const res = await studioFetch(`/api/v1/ideas/${idea.id}/transformations`);
       const data = await res.json();
       setTransformations(data.transformations || []);
     } catch (err) {
@@ -45,7 +47,7 @@ export default function TransformationsModal({ idea, onClose }: TransformationsM
     if (!newText.trim()) return;
     setSaving(true);
     try {
-      const res = await fetch(`/api/v1/ideas/${idea.id}/transformations`, {
+      const res = await studioFetch(`/api/v1/ideas/${idea.id}/transformations`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ text: newText.trim(), transform_type: newType }),

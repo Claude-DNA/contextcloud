@@ -1,5 +1,7 @@
 'use client';
 
+import { studioFetch } from '@/lib/learning/client';
+
 import { tr } from '@/i18n/client';
 import React, { useState, useCallback } from 'react';
 import { NARRATIVE_AXES, AXIS_LABELS, NarrativeAxis, NarrativeVector } from '@/lib/narrative-vectors';
@@ -73,7 +75,7 @@ export default function NarrativeLab({ ideas }: NarrativeLabProps) {
   const vectorizeIdea = useCallback(async (id: string) => {
     setItems(prev => prev.map(i => i.id === id ? { ...i, vectorizing: true } : i));
     try {
-      const res = await fetch('/api/v1/narrativelab/vectorize', {
+      const res = await studioFetch('/api/v1/narrativelab/vectorize', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ elementId: id, elementType: 'idea' }),
@@ -104,7 +106,7 @@ export default function NarrativeLab({ ideas }: NarrativeLabProps) {
       const vectorizedItems = items.filter(i => i.vectorized);
       if (vectorizedItems.length < 2) return;
 
-      const res = await fetch('/api/v1/narrativelab/resonance', {
+      const res = await studioFetch('/api/v1/narrativelab/resonance', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

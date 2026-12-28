@@ -1,5 +1,7 @@
 'use client';
 
+import { studioFetch } from '@/lib/learning/client';
+
 import { tr } from '@/i18n/client';
 import { useState, useEffect, useCallback } from 'react';
 
@@ -32,7 +34,7 @@ export default function CloudItemTransformationsModal({
 
   const fetchTransformations = useCallback(async () => {
     try {
-      const res = await fetch(`/api/v1/cloud-items/${item.id}/transformations`);
+      const res = await studioFetch(`/api/v1/cloud-items/${item.id}/transformations`);
       const data = await res.json();
       setTransformations(data.transformations || []);
     } catch (err) {
@@ -50,7 +52,7 @@ export default function CloudItemTransformationsModal({
     if (!newText.trim()) return;
     setSaving(true);
     try {
-      const res = await fetch(`/api/v1/cloud-items/${item.id}/transformations`, {
+      const res = await studioFetch(`/api/v1/cloud-items/${item.id}/transformations`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ text: newText.trim(), transform_type: newType }),
@@ -69,7 +71,7 @@ export default function CloudItemTransformationsModal({
 
   const handleDelete = async (transformationId: string) => {
     try {
-      await fetch(`/api/v1/cloud-items/${item.id}/transformations?transformationId=${transformationId}`, {
+      await studioFetch(`/api/v1/cloud-items/${item.id}/transformations?transformationId=${transformationId}`, {
         method: 'DELETE',
       });
       await fetchTransformations();

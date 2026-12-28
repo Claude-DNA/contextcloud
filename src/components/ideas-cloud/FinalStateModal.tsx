@@ -1,5 +1,7 @@
 'use client';
 
+import { studioFetch } from '@/lib/learning/client';
+
 import { tr } from '@/i18n/client';
 import { useState, useEffect } from 'react';
 
@@ -18,7 +20,7 @@ export default function FinalStateModal({ idea, onClose }: FinalStateModalProps)
   useEffect(() => {
     (async () => {
       try {
-        const res = await fetch(`/api/v1/ideas/${idea.id}/final-state`);
+        const res = await studioFetch(`/api/v1/ideas/${idea.id}/final-state`);
         const data = await res.json();
         if (data.finalState) {
           setManual(data.finalState.final_state_manual || '');
@@ -35,7 +37,7 @@ export default function FinalStateModal({ idea, onClose }: FinalStateModalProps)
   const handleSaveManual = async () => {
     setSaving(true);
     try {
-      await fetch(`/api/v1/ideas/${idea.id}/final-state`, {
+      await studioFetch(`/api/v1/ideas/${idea.id}/final-state`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ mode: 'manual', text: manual }),
@@ -50,7 +52,7 @@ export default function FinalStateModal({ idea, onClose }: FinalStateModalProps)
   const handleGenerate = async () => {
     setGenerating(true);
     try {
-      const res = await fetch(`/api/v1/ideas/${idea.id}/final-state`, {
+      const res = await studioFetch(`/api/v1/ideas/${idea.id}/final-state`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ mode: 'generate' }),

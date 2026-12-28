@@ -1,5 +1,7 @@
 'use client';
 
+import { studioFetch } from '@/lib/learning/client';
+
 import { tr } from '@/i18n/client';
 import React, { useState, useEffect, useCallback } from 'react';
 
@@ -59,7 +61,7 @@ export default function DimensionEQMixer({ plotId, initialDimensions, onSave }: 
 
   const fetchWeights = useCallback(async () => {
     try {
-      const res = await fetch(`/api/v1/plots/${plotId}/weights`);
+      const res = await studioFetch(`/api/v1/plots/${plotId}/weights`);
       if (res.ok) {
         const data = await res.json();
         if (data.dimensions) {
@@ -137,7 +139,7 @@ export default function DimensionEQMixer({ plotId, initialDimensions, onSave }: 
   const handleSave = async () => {
     setSaving(true);
     try {
-      await fetch(`/api/v1/plots/${plotId}/weights`, {
+      await studioFetch(`/api/v1/plots/${plotId}/weights`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ dimensions }),

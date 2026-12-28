@@ -1,5 +1,7 @@
 'use client';
 
+import { studioFetch, practiceKey } from '@/lib/learning/client';
+
 import { Suspense, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
@@ -19,7 +21,7 @@ const DRAFT_KEY = 'contextcloud_generator_draft';
 
 function Generator() {
   const params = useSearchParams();
-  const { activeProjectId, projectReady } = useProject();
+  const { activeProjectId, projectReady, practice } = useProject();
   const [mode, setMode] = useState<Mode>('generate');
   const [description, setDescription] = useState('');
   const [name, setName] = useState('');
@@ -37,13 +39,13 @@ function Generator() {
   const textFile = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    try { const d = JSON.parse(localStorage.getItem(DRAFT_KEY) || 'null'); if (d?.identity) setIdentity(readIdentity(d.identity)); } catch { /* no draft */ }
+    try { const d = JSON.parse(localStorage.getItem(practiceKey(DRAFT_KEY)) || 'null'); if (d?.identity) setIdentity(readIdentity(d.identity)); } catch { /* no draft */ }
   }, []);
-  useEffect(() => { try { if (identity) localStorage.setItem(DRAFT_KEY, JSON.stringify({ identity })); } catch { /* storage may be unavailable */ } }, [identity]);
+  useEffect(() => { try { if (identity) localStorage.setItem(practiceKey(DRAFT_KEY), JSON.stringify({ identity })); } catch { /* storage may be unavailable */ } }, [identity]);
 
   useEffect(() => {
     if (!projectReady) return;
-    fetch(`/api/v1/engine${activeProjectId ? `?project_id=${activeProjectId}` : ''}`).then((r) => (r.ok ? r.json() : null)).then((d) => {
+    studioFetch(`/api/v1/engine${activeProjectId ? `?project_id=${activeProjectId}` : ''}`).then((r) => (r.ok ? r.json() : null)).then((d) => {
       const list: EngineCharacter[] = d?.characters ?? [];
       setCast(list);
       const wanted = params.get('character');
@@ -55,7 +57,7 @@ function Generator() {
   const call = async (body: Record<string, unknown>) => {
     setBusy(true); setError(null);
     try {
-      const res = await fetch('/api/v1/engine/generate', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+      const res = await studioFetch('/api/v1/engine/generate', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
       const d = await res.json().catch(() => ({}));
       if (!res.ok) { setError({ text: d.message || d.error || tr('The Character Generator failed.'), settings: d.code === 'BYOT_REQUIRED' }); return null; }
       return d;
@@ -80,7 +82,7 @@ function Generator() {
     if (!identity) return;
     setBusy(true); setSaved('');
     try {
-      const res = await fetch('/api/v1/cloud-items', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      const res = await studioFetch('/api/v1/cloud-items', { method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ cloud_type: 'characters', title: identity.name, content: identity.summary ?? '', metadata: { engine: { identity } }, project_id: activeProjectId || undefined }) });
       if (!res.ok) { setError({ text: tr('Saving failed.') }); return; }
       setSaved(tr('{name} is now in the Characters cloud.', { name: identity.name }));
@@ -90,7 +92,7 @@ function Generator() {
     if (!identity || !target) return;
     setBusy(true); setSaved('');
     try {
-      const res = await fetch(`/api/v1/engine/items/${target}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ engine: { identity } }) });
+      const res = await studioFetch(`/api/v1/engine/items/${target}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ engine: { identity } }) });
       if (!res.ok) { setError({ text: tr('Saving failed.') }); return; }
       setSaved(tr('Saved to {name}. Their agendas in the story are unchanged.', { name: cast.find((c) => c.id === target)?.title ?? '' }));
     } finally { setBusy(false); }
@@ -126,7 +128,7 @@ function Generator() {
               placeholder={tr('A fundamentally decent man who slowly becomes a tyrant because he believes only he can save the city.')} />
           </div>
         )}
-        {mode === 'generate' && <button type="button" className={primary} disabled={busy || !description.trim()} onClick={() => void generate()}>{busy ? tr('Creating…') : tr('Generate the character')}</button>}
+        {mode === 'generate' && <button type="button" className={primary} disabled={busy || !description.trim()} data-learning-target="char-generate" onClick={() => void generate()}>{busy ? tr('Creating…') : tr('Generate the character')}</button>}
 
         {mode === 'interview' && (
           <div className="space-y-3">
@@ -194,7 +196,7 @@ function Generator() {
             <h2 id="h-keep" className="text-sm font-semibold text-foreground">{tr('Keep it')}</h2>
             <div className="flex flex-wrap items-center gap-3">
               <button type="button" className={secondary} onClick={() => download(fileName(identity.name), JSON.stringify(identity, null, 2))}>{tr('Download the character file')}</button>
-              <button type="button" className={primary} disabled={busy} onClick={() => void saveNew()}>{tr('Add to this project as a new character')}</button>
+              <button type="button" className={primary} disabled={busy} data-learning-target="char-save" onClick={() => void saveNew()}>{tr('Add to this project as a new character')}</button>
               {cast.length > 0 && (
                 <span className="flex items-center gap-2">
                   <select value={target} onChange={(e) => setTarget(e.target.value)} className={small} aria-label={tr('Existing character')}>
@@ -205,7 +207,7 @@ function Generator() {
                 </span>
               )}
             </div>
-            {saved && <p role="status" className="text-sm text-emerald-700">{saved} <Link href="/workspace/engine" className="font-medium underline">{tr('Open the Character Engine')}</Link></p>}
+            {saved && <p role="status" className="text-sm text-emerald-700">{saved} {!practice&&<Link href="/workspace/engine" className="font-medium underline">{tr('Open the Character Engine')}</Link>}</p>}
           </section>
         </div>
       )}

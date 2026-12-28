@@ -1,5 +1,7 @@
 'use client';
 
+import { studioFetch, practiceKey } from '@/lib/learning/client';
+
 import { tr, trFormula } from '@/i18n/client';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
@@ -44,18 +46,18 @@ export default function AuditionPage() {
   const end = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    fetch(LIBRARY_URL).then((r) => (r.ok ? r.json() : { states: [] })).then((d) => setLibrary(Array.isArray(d.states) ? d.states : [])).catch(() => setLibrary([]));
-    fetch('/api/v1/states').then((r) => (r.ok ? r.json() : null)).then((d) => {
+    studioFetch(LIBRARY_URL).then((r) => (r.ok ? r.json() : { states: [] })).then((d) => setLibrary(Array.isArray(d.states) ? d.states : [])).catch(() => setLibrary([]));
+    studioFetch('/api/v1/states').then((r) => (r.ok ? r.json() : null)).then((d) => {
       if (!d) return;
       setMine(d.mine ?? []); setStudio(d.studio ?? []); setPending(d.pending ?? []);
     }).catch(() => { /* the reference library still works */ });
     try {
-      const d = JSON.parse(localStorage.getItem(DRAFT_KEY) || 'null') as Draft | null;
+      const d = JSON.parse(localStorage.getItem(practiceKey(DRAFT_KEY)) || 'null') as Draft | null;
       if (d) { setName(d.name ?? ''); setWho(d.who ?? ''); setScene(d.scene ?? ''); setContext(d.context ?? ''); setCast(d.cast ?? []); setAdjustments(d.adjustments ?? []); setShows(d.shows ?? 'auto'); setIntensity(d.intensity ?? 'auto'); }
     } catch { /* a draft that cannot be read is skipped */ }
   }, []);
   useEffect(() => {
-    try { localStorage.setItem(DRAFT_KEY, JSON.stringify({ name, who, scene, context, cast, adjustments, shows, intensity } satisfies Draft)); } catch { /* storage may be unavailable */ }
+    try { localStorage.setItem(practiceKey(DRAFT_KEY), JSON.stringify({ name, who, scene, context, cast, adjustments, shows, intensity } satisfies Draft)); } catch { /* storage may be unavailable */ }
   }, [name, who, scene, context, cast, adjustments, shows, intensity]);
 
   const blend = useMemo(
@@ -76,7 +78,7 @@ export default function AuditionPage() {
   const play = async (history: Turn[]) => {
     setBusy(true); setError(null);
     try {
-      const res = await fetch('/api/v1/audition', {
+      const res = await studioFetch('/api/v1/audition', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ name, who, scene, context, cast, adjustments, shows, intensity: intensity === 'auto' ? null : Number(intensity), turns: history }),
       });
@@ -94,10 +96,10 @@ export default function AuditionPage() {
   const castState = (s: CastState) => setCast((c) => (c.length < MAX_CAST && !c.some((m) => m.state.id === s.id) ? [...c, { state: s, weight: 50 }] : c));
   const removeMine = async (s: LibraryState) => {
     setMine((m) => m.filter((x) => x.id !== s.id));
-    await fetch(`/api/v1/states/${encodeURIComponent(s.id)}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ library: false }) }).catch(() => {});
+    await studioFetch(`/api/v1/states/${encodeURIComponent(s.id)}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ library: false }) }).catch(() => {});
   };
   const decide = async (s: LibraryState, review: 'approved' | 'rejected') => {
-    const res = await fetch(`/api/v1/states/${encodeURIComponent(s.id)}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ review }) }).catch(() => null);
+    const res = await studioFetch(`/api/v1/states/${encodeURIComponent(s.id)}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ review }) }).catch(() => null);
     if (!res?.ok) return;
     setPending((p) => p.filter((x) => x.id !== s.id));
     if (review === 'approved') setStudio((st) => [...st, { ...s, source: 'studio', review: 'approved' }]);
@@ -344,7 +346,7 @@ export default function AuditionPage() {
                   <textarea id="context" value={context} onChange={(e) => setContext(e.target.value)} rows={3} maxLength={3000} placeholder={tr("Her old supervisor died last week. Nobody at work knows how hard it hit her.")} className={field} />
                 </div>
                 <div className="flex flex-wrap items-center gap-3">
-                  <button type="button" disabled={!ready} onClick={() => void play([])} className={`${button} bg-accent text-white hover:bg-accent-hover`}>
+                  <button type="button" disabled={!ready} data-learning-target="audition-play" onClick={() => void play([])} className={`${button} bg-accent text-white hover:bg-accent-hover`}>
                     {busy && !turns.length ? tr("Playing…") : turns.length ? tr("Start the scene again") : tr("Audition")}
                   </button>
                   {!blend && <span className="text-xs text-muted">{tr("Cast a state first.")}</span>}
@@ -379,7 +381,7 @@ export default function AuditionPage() {
                       <textarea id="next" value={next} onChange={(e) => setNext(e.target.value)} rows={2} maxLength={1000} placeholder={tr("The manager says: “They’ll take it better from you than from me.”")} className={field} />
                       <div className="mt-2 flex flex-wrap gap-2">
                         <button type="button" disabled={busy || !next.trim()} onClick={() => follow('scene')} className={`${button} bg-accent text-white hover:bg-accent-hover`}>{tr("Play on")}</button>
-                        <button type="button" disabled={busy || !next.trim()} onClick={() => follow('direction')} className={`${button} border border-border text-foreground hover:bg-gray-50`}>{tr("Direct the actor")}</button>
+                        <button type="button" disabled={busy || !next.trim()} data-learning-target="audition-direct" onClick={() => follow('direction')} className={`${button} border border-border text-foreground hover:bg-gray-50`}>{tr("Direct the actor")}</button>
                         <button type="button" disabled={busy} onClick={() => void play(turns)} className={`${button} border border-border text-foreground hover:bg-gray-50`}>{tr("Another take")}</button>
                       </div>
                       <p className="mt-1 text-xs text-muted">{tr("Play on: the scene continues with what you wrote. Direct the actor: the last take is played again your way. Another take: the same moment, other choices.")}</p>

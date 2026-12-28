@@ -1,5 +1,7 @@
 'use client';
 
+import { studioFetch } from '@/lib/learning/client';
+
 import { tr } from '@/i18n/client';
 /**
  * The flow editor: one reading of a work in ConteXtube's five layers, edited directly.
@@ -7,6 +9,7 @@ import { tr } from '@/i18n/client';
  */
 
 import { useSession } from 'next-auth/react';
+import { practiceHref } from '@/lib/learning/client';
 import { useSearchParams, useRouter } from 'next/navigation';
 import { useState, useEffect, useMemo, useCallback, useRef, Suspense } from 'react';
 import { useProject } from '@/context/ProjectContext';
@@ -33,7 +36,10 @@ const newChunk = (layer: FlowChunk['layer']): FlowChunk => ({
 });
 
 function FlowEditorInner() {
-  const { data: session, status } = useSession();
+  const {data: accountSession,status:accountStatus}=useSession();
+  const {practice}=useProject();
+  const session=practice?{user:{id:"learning"}}:accountSession;
+  const status=practice?"authenticated":accountStatus;
   const searchParams = useSearchParams();
   const router = useRouter();
   const { projects, activeProjectId, projectReady } = useProject();
@@ -66,7 +72,7 @@ function FlowEditorInner() {
   // Load an existing draft.
   useEffect(() => {
     if (!draftId || status !== 'authenticated') return;
-    fetch(`/api/v1/drafts/${draftId}`)
+    studioFetch(`/api/v1/drafts/${draftId}`)
       .then((r) => r.json())
       .then((data) => {
         const d = data.draft;
@@ -85,7 +91,7 @@ function FlowEditorInner() {
   useEffect(() => {
     if (status !== 'authenticated') return;
     const q = projectChoice ? `?project_id=${encodeURIComponent(projectChoice)}` : '';
-    fetch(`/api/v1/flows/draft${q}`)
+    studioFetch(`/api/v1/flows/draft${q}`)
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => setProjectInfo(d))
       .catch(() => setProjectInfo(null));
@@ -96,7 +102,7 @@ function FlowEditorInner() {
     setConfirmReplace(false);
     setMessage({ type: 'info', text: tr("Drafting the five layers from your project. This takes up to a minute.") });
     try {
-      const res = await fetch('/api/v1/flows/draft', {
+      const res = await studioFetch('/api/v1/flows/draft', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -123,14 +129,14 @@ function FlowEditorInner() {
         type: data.unverified ? 'info' : 'success',
         text: data.unverified
           ? tr("Draft ready. {unverified} quote{value} couldn't be found in your source and {value2} marked: check {value3} before publishing.", { unverified: data.unverified, value: data.unverified === 1 ? '' : 's', value2: data.unverified === 1 ? 'is' : 'are', value3: data.unverified === 1 ? 'it' : 'them' })
-          : tr("Draft ready. Edit anything, then publish."),
+          : practice ? "Sample draft ready. Review the layers and save your draft." : tr("Draft ready. Edit anything, then publish."),
       });
     } catch {
       setMessage({ type: 'error', text: tr("Drafting failed. Check your connection and try again.") });
     } finally {
       setDrafting(false);
     }
-  }, [projectChoice, title, description, meta.source_title, meta.source_author, meta.rights]);
+  }, [projectChoice, title, description, meta.source_title, meta.source_author, meta.rights, practice]);
 
   // Arriving from "Make a flow" with ?from_project=: draft straight away (new flows only).
   useEffect(() => {
@@ -164,7 +170,7 @@ function FlowEditorInner() {
         layers: chunks,
         meta: { ...meta, project_id: meta.project_id ?? (projectChoice || null) },
       };
-      const res = await fetch('/api/v1/drafts', {
+      const res = await studioFetch('/api/v1/drafts', {
         method: currentDraftId ? 'PUT' : 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
@@ -177,7 +183,7 @@ function FlowEditorInner() {
       const savedId = data.draft?.id || currentDraftId;
       if (!currentDraftId && savedId) {
         setCurrentDraftId(savedId);
-        router.replace(`/workspace/traditional?id=${savedId}`);
+        router.replace(practiceHref(`/workspace/traditional?id=${savedId}`));
       }
       return savedId;
     } catch {
@@ -203,7 +209,7 @@ function FlowEditorInner() {
     setMessage(null);
     try {
       const id = await saveDraft();
-      const res = await fetch('/api/v1/publish', {
+      const res = await studioFetch('/api/v1/publish', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -244,11 +250,11 @@ function FlowEditorInner() {
       <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
         <h1 className="text-xl font-semibold">{currentDraftId ? tr("Edit flow") : tr("New flow")}</h1>
         <div className="flex items-center gap-3">
-          <button onClick={onSave} disabled={saving}
+          <button data-learning-target="flow-save" onClick={onSave} disabled={saving}
             className="px-4 py-2 text-sm border border-border rounded-lg hover:bg-gray-50 transition-colors disabled:opacity-50">
             {saving ? tr("Saving…") : tr("Save draft")}
           </button>
-          <button onClick={publish} disabled={publishing || drafting}
+          <button onClick={publish} disabled={practice || publishing || drafting} title={practice?"Practice mode never publishes":undefined}
             className="px-4 py-2 text-sm bg-accent text-white rounded-lg hover:bg-accent-hover transition-colors disabled:opacity-50">
             {publishing ? tr("Publishing…") : tr("Publish to ConteXtube")}
           </button>
@@ -285,12 +291,12 @@ function FlowEditorInner() {
           {confirmReplace ? (
             <>
               <span className="text-sm text-muted">{tr("This replaces your current layers.")}</span>
-              <button onClick={draftFromProject} className="px-3 py-2 text-sm bg-accent text-white rounded-lg hover:bg-accent-hover">{tr("Replace them")}</button>
+              <button data-learning-target="flow-confirm-draft" onClick={draftFromProject} className="px-3 py-2 text-sm bg-accent text-white rounded-lg hover:bg-accent-hover">{tr("Replace them")}</button>
               <button onClick={() => setConfirmReplace(false)} className="px-3 py-2 text-sm border border-border rounded-lg hover:bg-white">{tr("Keep mine")}</button>
             </>
           ) : (
             <button
-              onClick={() => (chunks.some((c) => c.text.trim()) ? setConfirmReplace(true) : draftFromProject())}
+              data-learning-target="flow-draft" onClick={() => (chunks.some((c) => c.text.trim()) ? setConfirmReplace(true) : draftFromProject())}
               disabled={drafting || projectInfo?.items === 0}
               className="px-3 py-2 text-sm border border-accent text-accent rounded-lg hover:bg-accent/5 disabled:opacity-50">
               {drafting ? tr("Drafting…") : tr("Draft with AI")}
@@ -385,7 +391,7 @@ function FlowEditorInner() {
                         </select>
                       )}
                       {L.n !== 5 && (
-                        <input className={`${input} font-medium text-indigo-700`} value={c.extract ?? ''} aria-label={tr("Extract")}
+                        <input className={`${input} font-medium text-indigo-700`} value={c.extract ?? ''} data-learning-target={"flow-extract-"+c.layer} aria-label={tr("Extract")}
                           onChange={(e) => update(c.id, { extract: e.target.value })}
                           placeholder={L.n === 1 ? tr("Extract, up to 8 words: e.g. faithfulness∅audience") : tr("Extract (optional, up to 8 words)")} />
                       )}
@@ -394,7 +400,7 @@ function FlowEditorInner() {
                       {L.n === 2 && (
                         <div>
                           <textarea className={`${input} resize-y italic ${c.quote_unverified ? 'border-amber-400 bg-amber-50/40' : ''}`} rows={2}
-                            value={c.source_quote ?? ''} aria-label={tr("Quote from the source")}
+                            value={c.source_quote ?? ''} data-learning-target="flow-quote" aria-label={tr("Quote from the source")}
                             onChange={(e) => update(c.id, { source_quote: e.target.value, quote_unverified: false })}
                             placeholder={tr("Quote from the source, copied exactly")} />
                           {c.quote_unverified && (

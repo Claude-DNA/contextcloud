@@ -1,5 +1,7 @@
 'use client';
 
+import { studioFetch } from '@/lib/learning/client';
+
 import { tr, useLocale } from '@/i18n/client';
 import { originFor } from '@/i18n/core';
 import { useState, useRef, useEffect } from 'react';
@@ -7,6 +9,7 @@ import { useSession, signOut } from 'next-auth/react';
 import Link from 'next/link';
 import { useProject } from '@/context/ProjectContext';
 import { useRouter } from 'next/navigation';
+import LearningGuide from '@/components/learning/LearningGuide';
 
 export default function Header() {
   const { data: session, status } = useSession();
@@ -16,7 +19,7 @@ export default function Header() {
     const other = locale === 'ru' ? 'en' : 'ru';
     window.location.href = originFor(other, window.location.href) + window.location.pathname + window.location.search;
   };
-  const { activeProjectId, setActiveProjectId, projects, refreshProjects } = useProject();
+  const { activeProjectId, setActiveProjectId, projects, refreshProjects, practice } = useProject();
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const [showNewModal, setShowNewModal] = useState(false);
   const [newTitle, setNewTitle] = useState('');
@@ -47,7 +50,7 @@ export default function Header() {
     setCreating(true);
     setCreateError(null);
     try {
-      const res = await fetch('/api/v1/projects', {
+      const res = await studioFetch('/api/v1/projects', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ title: newTitle.trim() }),
@@ -73,7 +76,7 @@ export default function Header() {
       const url = activeProjectId
         ? `/api/v1/projects/${activeProjectId}/clear`
         : `/api/v1/projects/unassigned/clear`;
-      const res = await fetch(url, { method: 'DELETE' });
+      const res = await studioFetch(url, { method: 'DELETE' });
       const data = await res.json();
       if (res.ok) {
         setClearResult(tr("Deleted {deleted} items.", { deleted: data.deleted }));
@@ -93,6 +96,9 @@ export default function Header() {
     setClearing(false);
   };
 
+  if (practice) return <><header className="h-14 border-b border-border flex items-center justify-between gap-2 px-3 md:px-6 bg-card-bg shrink-0">
+    <div className="px-3 py-1.5 font-medium text-sm truncate">{activeProject?.title}</div><div className="flex items-center gap-3"><span className="hidden sm:inline text-xs text-muted">Practice only · prepared AI responses · no charges or publication</span><a href="/workspace/arc-cloud" className="text-xs text-accent font-medium">Exit practice</a></div>
+  </header><LearningGuide/></>;
   return (
     <>
       <header className="h-14 border-b border-border flex items-center justify-between gap-2 px-3 md:px-6 bg-card-bg">

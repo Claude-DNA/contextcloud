@@ -1,5 +1,7 @@
 'use client';
 
+import { studioFetch } from '@/lib/learning/client';
+
 import { tr } from '@/i18n/client';
 import React, { useState, useEffect, useCallback } from 'react';
 import DimensionEQMixer from './DimensionEQMixer';
@@ -49,7 +51,7 @@ export default function PlotEditorModal({ plot, allPlots, onClose, onSave }: Plo
 
   const fetchIdeas = useCallback(async () => {
     try {
-      const res = await fetch('/api/v1/ideas');
+      const res = await studioFetch('/api/v1/ideas');
       if (res.ok) {
         const data = await res.json();
         setIdeas(data.ideas || []);
@@ -81,7 +83,7 @@ export default function PlotEditorModal({ plot, allPlots, onClose, onSave }: Plo
     setLastPrompt('');
     setWeightProfile('');
     try {
-      const res = await fetch(`/api/v1/plots/${plot.id}/generate`, {
+      const res = await studioFetch(`/api/v1/plots/${plot.id}/generate`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({}),
@@ -109,7 +111,7 @@ export default function PlotEditorModal({ plot, allPlots, onClose, onSave }: Plo
     setSuggesting(true);
     setSuggestions([]);
     try {
-      const res = await fetch('/api/v1/suggest', {
+      const res = await studioFetch('/api/v1/suggest', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

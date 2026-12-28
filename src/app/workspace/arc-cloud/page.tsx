@@ -1,8 +1,11 @@
 'use client';
 
+import { studioFetch, practiceKey } from '@/lib/learning/client';
+
 import { tr } from '@/i18n/client';
 import React, { Fragment, useState, useEffect, useCallback, useRef } from 'react';
 import { useRouter } from 'next/navigation';
+import { practiceHref } from '@/lib/learning/client';
 import Sidebar from '@/components/Sidebar';
 import Header from '@/components/Header';
 import PublishCloud from '@/components/PublishCloud';
@@ -90,7 +93,7 @@ export default function ArcCloudPage() {
     setLoading(true);
     try {
       // Each project is its own story: show its beats, or the beats in no project.
-      const res = await fetch(`/api/v1/arc-scenes?project_id=${activeProjectId ?? 'unassigned'}`);
+      const res = await studioFetch(`/api/v1/arc-scenes?project_id=${activeProjectId ?? 'unassigned'}`);
       const data = await res.json();
       if (call !== latestScenes.current) return; // a newer request (another project) is in flight
       if (!res.ok) throw new Error(data.error || 'Could not load scenes');
@@ -104,7 +107,7 @@ export default function ArcCloudPage() {
   }, [activeProjectId, projectReady, showToast]);
 
   useEffect(() => {
-    fetch('/api/v1/ping').catch(() => {});
+    studioFetch('/api/v1/ping').catch(() => {});
   }, []);
 
   useEffect(() => { fetchScenes(); }, [fetchScenes]);
@@ -112,9 +115,9 @@ export default function ArcCloudPage() {
   // Check for legacy arc data that needs migration (skip if user already dismissed)
   useEffect(() => {
     try {
-      if (localStorage.getItem(LEGACY_DISMISSED_KEY)) return; // dismissed — never show again
+      if (localStorage.getItem(practiceKey(LEGACY_DISMISSED_KEY))) return; // dismissed — never show again
     } catch { /* ignore */ }
-    fetch('/api/v1/arc-scenes/migrate-legacy')
+    studioFetch('/api/v1/arc-scenes/migrate-legacy')
       .then(r => r.json())
       .then(d => setHasLegacyData(d.hasLegacy || false))
       .catch(() => {});
@@ -123,11 +126,11 @@ export default function ArcCloudPage() {
   const handleMigrateLegacy = async () => {
     setMigrating(true);
     try {
-      const res = await fetch('/api/v1/arc-scenes/migrate-legacy', { method: 'POST' });
+      const res = await studioFetch('/api/v1/arc-scenes/migrate-legacy', { method: 'POST' });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || tr("Migration failed — try again"));
       showToast(data.message || tr("Migration complete"));
-      try { localStorage.setItem(LEGACY_DISMISSED_KEY, '1'); } catch { /* ignore */ }
+      try { localStorage.setItem(practiceKey(LEGACY_DISMISSED_KEY), '1'); } catch { /* ignore */ }
       setHasLegacyData(false);
       await fetchScenes();
     } catch {
@@ -137,14 +140,14 @@ export default function ArcCloudPage() {
   };
 
   const handleDismissLegacy = () => {
-    try { localStorage.setItem(LEGACY_DISMISSED_KEY, '1'); } catch { /* ignore */ }
+    try { localStorage.setItem(practiceKey(LEGACY_DISMISSED_KEY), '1'); } catch { /* ignore */ }
     setHasLegacyData(false);
   };
 
   const fetchAttached = useCallback(async (arcItemId: string) => {
     setAttachedLoading(arcItemId);
     try {
-      const res = await fetch(`/api/v1/arc-scenes/${arcItemId}/items`);
+      const res = await studioFetch(`/api/v1/arc-scenes/${arcItemId}/items`);
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Could not load attachments');
       setAttachedItems(prev => ({ ...prev, [arcItemId]: data.items || [] }));
@@ -165,8 +168,8 @@ export default function ArcCloudPage() {
       const params = new URLSearchParams({ project_id: activeProjectId ?? 'unassigned' });
       // to-nodes returns all types in one call: {nodes: [{id, cloud_type, title, content, ...}]}
       const [res, attachedRes] = await Promise.all([
-        fetch(`/api/v1/cloud-items/to-nodes?${params}`),
-        fetch(`/api/v1/arc-scenes/${sceneId}/items`),
+        studioFetch(`/api/v1/cloud-items/to-nodes?${params}`),
+        studioFetch(`/api/v1/arc-scenes/${sceneId}/items`),
       ]);
       if (!res.ok || !attachedRes.ok) throw new Error('Could not load items');
       const data = await res.json();
@@ -202,14 +205,14 @@ export default function ArcCloudPage() {
 
       const responses = await Promise.all([
         ...toAttach.map(id =>
-          fetch('/api/v1/arc-scenes/attach', {
+          studioFetch('/api/v1/arc-scenes/attach', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ cloud_item_id: id, arc_item_id: attachModalSceneId }),
           })
         ),
         ...toDetach.map(id =>
-          fetch('/api/v1/arc-scenes/attach', {
+          studioFetch('/api/v1/arc-scenes/attach', {
             method: 'DELETE',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ cloud_item_id: id, arc_item_id: attachModalSceneId }),
@@ -248,7 +251,7 @@ export default function ArcCloudPage() {
     if (!formTitle.trim()) return;
     setSaving(true);
     try {
-      const res = await fetch('/api/v1/cloud-items', {
+      const res = await studioFetch('/api/v1/cloud-items', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ cloud_type: 'arc', title: formTitle.trim(), content: formContent, tags: [], metadata: {}, project_id: activeProjectId || undefined }),
@@ -268,7 +271,7 @@ export default function ArcCloudPage() {
     if (!formTitle.trim()) return;
     setSaving(true);
     try {
-      const res = await fetch(`/api/v1/cloud-items/${id}`, {
+      const res = await studioFetch(`/api/v1/cloud-items/${id}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ title: formTitle.trim(), content: formContent }),
@@ -286,7 +289,7 @@ export default function ArcCloudPage() {
   const handleDelete = async (id: string) => {
     if (!confirm(tr("Delete this scene and detach all items? This cannot be undone."))) return;
     try {
-      const res = await fetch(`/api/v1/cloud-items/${id}`, { method: 'DELETE' });
+      const res = await studioFetch(`/api/v1/cloud-items/${id}`, { method: 'DELETE' });
       if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || tr('Something went wrong.'));
       if (expandedId === id) setExpandedId(null);
       await fetchScenes();
@@ -338,7 +341,7 @@ export default function ArcCloudPage() {
               <CloudFileButtons />
               <PublishCloud />
               <button
-                onClick={() => { setAdding(true); setEditingId(null); setFormTitle(''); setFormContent(''); }}
+                data-learning-target="arc-add" onClick={() => { setAdding(true); setEditingId(null); setFormTitle(''); setFormContent(''); }}
                 disabled={adding}
                 className="px-4 py-2 rounded-lg text-sm font-medium text-white hover:opacity-90 transition-opacity disabled:opacity-50"
                 style={{ background: '#ec4899' }}
@@ -375,7 +378,7 @@ export default function ArcCloudPage() {
             {adding && (
               <div className="mb-4 rounded-xl border border-border bg-card-bg p-4">
                 <p className="text-xs text-muted uppercase tracking-wider mb-3">{tr("New Scene")}</p>
-                <form onSubmit={handleCreate} className="space-y-3">
+                <form data-learning-form="arc" onSubmit={handleCreate} className="space-y-3">
                   <input
                     autoFocus
                     value={formTitle}
@@ -467,7 +470,7 @@ export default function ArcCloudPage() {
                       <div>
                         {/* Scene header — clickable to expand */}
                         <div
-                          onClick={() => handleExpand(scene.id)}
+                          data-learning-scene={scene.id} onClick={() => handleExpand(scene.id)}
                           onKeyDown={e => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); handleExpand(scene.id); } }}
                           role="button"
                           tabIndex={0}
@@ -494,7 +497,7 @@ export default function ArcCloudPage() {
                               )}
                             </div>
                             <div className="flex items-center gap-1 shrink-0">
-                              <div className="flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity" onClick={e => e.stopPropagation()}>
+                              <div data-learning-actions className="flex gap-1 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity" onClick={e => e.stopPropagation()}>
                                 <button
                                   onClick={() => startEdit(scene)}
                                   className="px-2 py-1 text-xs text-muted hover:text-foreground hover:bg-gray-100 rounded transition-colors"
@@ -537,7 +540,7 @@ export default function ArcCloudPage() {
                                     className="px-3 py-1.5 rounded-lg text-xs font-medium border border-pink-300 text-pink-600 hover:bg-pink-50 transition-colors"
                                   >{tr("+ Attach items")}</button>
                                   <button
-                                    onClick={() => router.push(`/workspace/visual?scene=${scene.id}&sceneName=${encodeURIComponent(scene.title)}`)}
+                                    onClick={() => router.push(practiceHref(`/workspace/visual?scene=${scene.id}&sceneName=${encodeURIComponent(scene.title)}`))}
                                     className="px-3 py-1.5 rounded-lg text-xs font-medium text-white hover:opacity-90 transition-opacity"
                                     style={{ background: '#ec4899' }}
                                   >{tr("Open in Editor")}</button>
@@ -575,7 +578,7 @@ export default function ArcCloudPage() {
                                     className="px-3 py-1.5 rounded-lg text-xs font-medium border border-pink-300 text-pink-600 hover:bg-pink-50 transition-colors"
                                   >{tr("✏️ Edit attached")}</button>
                                   <button
-                                    onClick={() => router.push(`/workspace/visual?scene=${scene.id}&sceneName=${encodeURIComponent(scene.title)}`)}
+                                    onClick={() => router.push(practiceHref(`/workspace/visual?scene=${scene.id}&sceneName=${encodeURIComponent(scene.title)}`))}
                                     className="px-3 py-1.5 rounded-lg text-xs font-medium text-white hover:opacity-90 transition-opacity"
                                     style={{ background: '#ec4899' }}
                                   >{tr("Open in Editor")}</button>

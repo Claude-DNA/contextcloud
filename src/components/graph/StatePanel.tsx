@@ -1,5 +1,7 @@
 'use client';
 
+import { studioFetch } from '@/lib/learning/client';
+
 import { tr, trFormula } from '@/i18n/client';
 import { useCallback, useEffect, useState } from 'react';
 import {
@@ -72,8 +74,8 @@ export default function StatePanel({
     let live = true;
     // The writer's own states and the shared Studio library first, then the reference library.
     Promise.all([
-      fetch('/api/v1/states').then((r) => (r.ok ? r.json() : {})).catch(() => ({})) as Promise<{ mine?: unknown; studio?: unknown }>,
-      fetch(`${STATE_LIBRARY_URL}?limit=1000`).then((r) => (r.ok ? r.json() : { states: [] })).catch(() => ({ states: [] })),
+      studioFetch('/api/v1/states').then((r) => (r.ok ? r.json() : {})).catch(() => ({})) as Promise<{ mine?: unknown; studio?: unknown }>,
+      studioFetch(`${STATE_LIBRARY_URL}?limit=1000`).then((r) => (r.ok ? r.json() : { states: [] })).catch(() => ({ states: [] })),
     ]).then(([own, ref]) => {
       if (!live) return;
       const list = (v: unknown) => (Array.isArray(v) ? (v as LiteraryState[]) : []);
@@ -215,7 +217,7 @@ export default function StatePanel({
           {/* Live formula preview */}
           {previewStr && (
             <div style={{ borderRadius: 8, padding: '6px 10px', border: `1px solid ${previewColor}`, background: `${previewColor}15`, fontSize: 12, fontFamily: 'monospace', color: txt }}>
-              <span style={{ color: muted, fontSize: 10 }}>{tr("formula:")}{" "}</span>{previewStr}
+              <span data-learning-target="node-formula" style={{ color: muted, fontSize: 10 }}>{tr("formula:")}{" "}</span>{previewStr}
             </div>
           )}
 

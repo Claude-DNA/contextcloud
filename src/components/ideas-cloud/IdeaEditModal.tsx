@@ -28,7 +28,7 @@ export default function IdeaEditModal({ idea, onClose, onSave, onDelete }: IdeaE
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4">
+    <div data-learning-modal="idea" className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4">
       <div className="bg-card-bg rounded-2xl shadow-2xl p-6 w-full max-w-2xl max-h-[90vh] flex flex-col">
         {/* Header */}
         <div className="flex items-center justify-between mb-4">
@@ -44,6 +44,7 @@ export default function IdeaEditModal({ idea, onClose, onSave, onDelete }: IdeaE
         {/* Body */}
         <div className="flex-1 overflow-y-auto space-y-4">
           <textarea
+            data-learning-target="idea-text"
             value={text}
             onChange={(e) => setText(e.target.value)}
             placeholder={tr("Write your idea...")}
@@ -87,7 +88,7 @@ export default function IdeaEditModal({ idea, onClose, onSave, onDelete }: IdeaE
               className="px-4 py-2 rounded-lg text-sm font-medium border border-border text-foreground hover:bg-gray-50 transition-colors"
             >{tr("Cancel")}</button>
             <button
-              onClick={handleSave}
+              data-learning-target="idea-save" onClick={handleSave}
               disabled={!text.trim()}
               className="px-4 py-2 rounded-lg text-sm font-medium bg-accent text-white hover:bg-accent-hover transition-colors disabled:opacity-50"
             >{tr("Save")}</button>

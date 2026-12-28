@@ -1,5 +1,7 @@
 'use client';
 
+import { studioFetch, practiceKey } from '@/lib/learning/client';
+
 import { tr } from '@/i18n/client';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import ItemIllustration, { type ItemImage } from '@/components/ItemIllustration';
@@ -156,7 +158,7 @@ function ItemForm({ config, initial, onSave, onCancel, saving }: ItemFormProps) 
     if (!title.trim() && !content.trim()) return;
     setGeneratingTags(true);
     try {
-      const res = await fetch('/api/v1/cloud-items/generate-tags', {
+      const res = await studioFetch('/api/v1/cloud-items/generate-tags', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ cloudType: config.type, title, content, project_id: tagProjectId || undefined }),
@@ -183,8 +185,9 @@ function ItemForm({ config, initial, onSave, onCancel, saving }: ItemFormProps) 
   };
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-3">
+    <form data-learning-form="cloud" onSubmit={handleSubmit} className="space-y-3">
       <input
+        data-learning-target="cloud-title"
         autoFocus
         value={title}
         onChange={e => setTitle(e.target.value)}
@@ -192,6 +195,7 @@ function ItemForm({ config, initial, onSave, onCancel, saving }: ItemFormProps) 
         className={inputCls}
       />
       <textarea
+        data-learning-target="cloud-description"
         value={content}
         onChange={e => setContent(e.target.value)}
         placeholder={tr(config.contentPlaceholder)}
@@ -239,6 +243,7 @@ function ItemForm({ config, initial, onSave, onCancel, saving }: ItemFormProps) 
       ))}
       <div className="flex gap-2 pt-1">
         <button
+          data-learning-target="cloud-save"
           type="submit"
           disabled={saving || !title.trim()}
           className="px-4 py-2 rounded-lg text-sm font-medium text-white disabled:opacity-40 transition-colors"
@@ -280,7 +285,7 @@ export default function CloudItemsPage({ cloudType }: { cloudType: CloudType }) 
     const params = new URLSearchParams({ type: cloudType });
     if (activeProjectId) params.set('project_id', activeProjectId);
     try {
-      const res = await fetch(`/api/v1/cloud-items?${params}`, { method: 'DELETE' });
+      const res = await studioFetch(`/api/v1/cloud-items?${params}`, { method: 'DELETE' });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || tr('Something went wrong.'));
       await fetchItems();
@@ -297,7 +302,7 @@ export default function CloudItemsPage({ cloudType }: { cloudType: CloudType }) 
     try {
       const params = new URLSearchParams({ type: cloudType });
       if (activeProjectId) params.set('project_id', activeProjectId);
-      const res = await fetch(`/api/v1/cloud-items?${params}`);
+      const res = await studioFetch(`/api/v1/cloud-items?${params}`);
       const data = await res.json();
       if (call !== latestFetch.current) return;
       if (!res.ok) {
@@ -315,7 +320,7 @@ export default function CloudItemsPage({ cloudType }: { cloudType: CloudType }) 
         await Promise.all(
           fetched.map(async (item) => {
             try {
-              const tRes = await fetch(`/api/v1/cloud-items/${item.id}/transformations`);
+              const tRes = await studioFetch(`/api/v1/cloud-items/${item.id}/transformations`);
               const tData = await tRes.json();
               counts[item.id] = (tData.transformations || []).length;
             } catch {
@@ -333,7 +338,7 @@ export default function CloudItemsPage({ cloudType }: { cloudType: CloudType }) 
 
   // Warm Neon on mount before fetching — reduces cold-start blank flashes
   useEffect(() => {
-    fetch('/api/v1/ping').catch(() => { /* silent */ });
+    studioFetch('/api/v1/ping').catch(() => { /* silent */ });
   }, []);
 
   useEffect(() => { fetchItems(); }, [fetchItems]);
@@ -345,7 +350,7 @@ export default function CloudItemsPage({ cloudType }: { cloudType: CloudType }) 
     setAssociating(true);
     setAssocMessage(null);
     try {
-      const res = await fetch(`/api/v1/projects/${activeProjectId}/associations`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+      const res = await studioFetch(`/api/v1/projects/${activeProjectId}/associations`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
       const d = await res.json();
       if (!res.ok) throw new Error(d.message || d.error || tr('Could not suggest associations'));
       setAssocMessage(d.saved ? tr("Added {saved} associations. Delete any that don't ring true.", { saved: d.saved }) : tr("No new associations found."));
@@ -360,7 +365,7 @@ export default function CloudItemsPage({ cloudType }: { cloudType: CloudType }) 
   const handleCreate = async (data: Omit<CloudItem, 'id' | 'created_at'>) => {
     setSaving(true);
     try {
-      const res = await fetch('/api/v1/cloud-items', {
+      const res = await studioFetch('/api/v1/cloud-items', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ cloud_type: cloudType, ...data, project_id: activeProjectId || undefined }),
@@ -375,7 +380,7 @@ export default function CloudItemsPage({ cloudType }: { cloudType: CloudType }) 
   const handleUpdate = async (id: string, data: Omit<CloudItem, 'id' | 'created_at'>) => {
     setSaving(true);
     try {
-      const res = await fetch(`/api/v1/cloud-items/${id}`, {
+      const res = await studioFetch(`/api/v1/cloud-items/${id}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(data),
@@ -390,7 +395,7 @@ export default function CloudItemsPage({ cloudType }: { cloudType: CloudType }) 
   const handleDelete = async (id: string) => {
     if (!confirm(tr("Delete this item?"))) return;
     try {
-      const res = await fetch(`/api/v1/cloud-items/${id}`, { method: 'DELETE' });
+      const res = await studioFetch(`/api/v1/cloud-items/${id}`, { method: 'DELETE' });
       if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || tr('Something went wrong.'));
       setItems(prev => prev.filter(it => it.id !== id));
     } catch (err) {
@@ -408,7 +413,7 @@ export default function CloudItemsPage({ cloudType }: { cloudType: CloudType }) 
       const text = await file.text();
       const lines = text.split('\n').map(l => l.trim()).filter(Boolean);
       for (const line of lines) {
-        await fetch('/api/v1/cloud-items', {
+        await studioFetch('/api/v1/cloud-items', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ cloud_type: cloudType, title: line, content: '', tags: [], metadata: {} }),
@@ -425,8 +430,8 @@ export default function CloudItemsPage({ cloudType }: { cloudType: CloudType }) 
     try {
       // Read stored project title from chat session if available
       let projectTitle: string | undefined;
-      try { projectTitle = localStorage.getItem('cc_chat_title') || undefined; } catch { /* ignore */ }
-      const res = await fetch('/api/v1/export/runway', {
+      try { projectTitle = localStorage.getItem(practiceKey('cc_chat_title')) || undefined; } catch { /* ignore */ }
+      const res = await studioFetch('/api/v1/export/runway', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ project_title: projectTitle, project_id: activeProjectId || undefined }),
@@ -501,7 +506,7 @@ export default function CloudItemsPage({ cloudType }: { cloudType: CloudType }) 
                   className="px-4 py-2 rounded-lg text-sm font-medium border border-border text-foreground hover:bg-gray-50 transition-colors"
                 >{tr("Upload")}</button>
                 <button
-                  onClick={() => { setAdding(true); setEditingId(null); }}
+                  data-learning-target="cloud-add" onClick={() => { setAdding(true); setEditingId(null); }}
                   disabled={adding}
                   className="px-4 py-2 rounded-lg text-sm font-medium text-white hover:opacity-90 transition-opacity disabled:opacity-50"
                   style={{ background: config.colorHex }}
@@ -566,7 +571,7 @@ export default function CloudItemsPage({ cloudType }: { cloudType: CloudType }) 
                 </p>
                 {!search && (
                   <button
-                    onClick={() => setAdding(true)}
+                    data-learning-target="cloud-add" onClick={() => setAdding(true)}
                     className="px-4 py-2 rounded-lg text-sm font-medium text-white hover:opacity-90 transition-opacity"
                     style={{ background: config.colorHex }}
                   >{tr("+ Add {thing}", { thing: tr(config.label.replace(' Cloud', '')) })}
@@ -578,6 +583,7 @@ export default function CloudItemsPage({ cloudType }: { cloudType: CloudType }) 
                 {filtered.map(item => (
                   <div
                     key={item.id}
+                    data-learning-card={item.id}
                     className="rounded-xl border border-border bg-card-bg overflow-hidden group"
                     style={{ borderLeftColor: config.colorHex, borderLeftWidth: 3 }}
                   >
@@ -660,9 +666,9 @@ export default function CloudItemsPage({ cloudType }: { cloudType: CloudType }) 
                                 >{tr("FS")}</button>
                               </>
                             )}
-                            <div className="flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                            <div data-learning-actions className="flex gap-1 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity">
                               <button
-                                onClick={() => { setEditingId(item.id); setAdding(false); }}
+                                data-learning-target="cloud-edit" onClick={() => { setEditingId(item.id); setAdding(false); }}
                                 className="px-2 py-1 text-xs text-muted hover:text-foreground hover:bg-gray-100 rounded transition-colors"
                               >{tr("Edit")}</button>
                               <button

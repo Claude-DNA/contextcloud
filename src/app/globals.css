@@ -69,3 +69,14 @@ body {
     padding-left: 3.5rem;
   }
 }
+
+/* Practice only: the normal authoring interface remains unchanged. */
+main:has(> [data-learning-guide]) { min-width:0; max-width:calc(100vw - 15rem); }
+@media(max-width:767px){main:has(> [data-learning-guide]){max-width:100%;width:100%;}}
+main:has(> [data-learning-guide]) [data-learning-actions] { opacity:1 !important; }
+.learning-highlight { outline: 3px solid #e58419 !important; outline-offset: 1px; box-shadow: inset 0 0 0 2px #e58419, 0 0 0 4px #fbd28d !important; scroll-margin-block: 10rem; }
+button.learning-highlight,input.learning-highlight,textarea.learning-highlight,select.learning-highlight { background-color:#fff0cc!important;color:#713c05!important;opacity:1!important; }
+[data-learning-guide] { max-height:45dvh; overflow-y:auto; }
+body:has([data-learning-guide]) [data-learning-modal="idea"] { top:var(--learning-guide-bottom,15rem); left:15rem; }
+body:has([data-learning-guide]) [data-learning-modal="idea"] > div { max-height:100%; }
+@media(max-width:767px){body:has([data-learning-guide]) [data-learning-modal="idea"]{left:0;}}

@@ -1,10 +1,13 @@
 'use client';
 
+import { studioFetch, practiceKey } from '@/lib/learning/client';
+
 import { tr } from '@/i18n/client';
 import { flowAriaLabels } from '@/i18n/flow-labels';
 import { useCallback, useEffect, useState, useRef, useMemo } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { useSession } from 'next-auth/react';
+import { practiceHref } from '@/lib/learning/client';
 import {
   ReactFlow,
   ConnectionMode,
@@ -197,7 +200,9 @@ interface SceneItem {
 
 // ─────────────────────────────────────────────────────────────────────────────
 export default function VisualCanvas() {
-  const { data: session } = useSession();
+  const {data:accountSession}=useSession();
+  const {practice}=useProject();
+  const session=practice?{user:{id:"learning"}}:accountSession;
   const reactFlowInstance = useReactFlow();
   const { activeProjectId, projects, projectReady } = useProject();
 
@@ -721,7 +726,7 @@ export default function VisualCanvas() {
     // Immediately load scenes list
     setScenesListLoading(true);
     try {
-      const res = await fetch(arcScenesUrl);
+      const res = await studioFetch(arcScenesUrl);
       const data = await res.json();
       setScenesList(data.scenes || []);
     } catch { /* ignore */ }
@@ -732,7 +737,7 @@ export default function VisualCanvas() {
   const fetchScenesForModal = useCallback(async () => {
     setScenesListLoading(true);
     try {
-      const res = await fetch(arcScenesUrl);
+      const res = await studioFetch(arcScenesUrl);
       const data = await res.json();
       setScenesList(data.scenes || []);
     } catch { /* ignore */ }
@@ -754,7 +759,7 @@ export default function VisualCanvas() {
     if (Object.keys(cloudLoadGroups).length > 0) return; // already loaded
     setCloudLoadLoading(true);
     try {
-      const res = await fetch(cloudItemsUrl);
+      const res = await studioFetch(cloudItemsUrl);
       const data = await res.json();
       const allNodes: CloudModalItem[] = data.nodes || [];
       const groups: Record<string, CloudModalItem[]> = {};
@@ -785,7 +790,7 @@ export default function VisualCanvas() {
       type ItemShape = { id: string; cloud_type: string; title: string; content: string };
 
       // 1. Try scene-specific attached items (curated fast-path)
-      const res = await fetch(`/api/v1/arc-scenes/${sId}/items`);
+      const res = await studioFetch(`/api/v1/arc-scenes/${sId}/items`);
       const data = await res.json();
       const attachedItems: ItemShape[] = data.items || [];
 
@@ -819,7 +824,7 @@ export default function VisualCanvas() {
       }
 
       // 2. No attachments → fetch all cloud items and show checklist for review
-      const fallbackRes = await fetch(cloudItemsUrl);
+      const fallbackRes = await studioFetch(cloudItemsUrl);
       const fallbackData = await fallbackRes.json();
       // Exclude arc items — they are scaffold hubs, not content. If included they'd
       // render as a second chapterAct node and create confusing "References inlet" edges.
@@ -903,7 +908,7 @@ export default function VisualCanvas() {
     if (!sceneId) return;
     setImportingCloud(true);
     try {
-      const res = await fetch(`/api/v1/arc-scenes/${sceneId}/items`);
+      const res = await studioFetch(`/api/v1/arc-scenes/${sceneId}/items`);
       const data = await res.json();
       const items: SceneItem[] = data.items || [];
 
@@ -987,7 +992,7 @@ export default function VisualCanvas() {
   // Fetch scene name if not in query params
   useEffect(() => {
     if (sceneId && !sceneName) {
-      fetch(`/api/v1/arc-scenes/${sceneId}/scene-info`)
+      studioFetch(`/api/v1/arc-scenes/${sceneId}/scene-info`)
         .then(r => r.json())
         .then(d => { if (d.title) setSceneName(d.title); })
         .catch(() => {});
@@ -1004,7 +1009,7 @@ export default function VisualCanvas() {
       pendingSyncRef.current = {};
       const entries = Object.entries(pending);
       const outcomes = await Promise.allSettled(entries.map(async ([itemId, changes]) => {
-        const res = await fetch(`/api/v1/cloud-items/${itemId}`, {
+        const res = await studioFetch(`/api/v1/cloud-items/${itemId}`, {
           method: 'PATCH',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(changes),
@@ -1123,7 +1128,7 @@ export default function VisualCanvas() {
         type: 'graph',
         canvas: { nodes: cleanNodes, edges: graph?.edges ?? edges },
       };
-      const res = await fetch('/api/v1/drafts', {
+      const res = await studioFetch('/api/v1/drafts', {
         method,
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
@@ -1162,7 +1167,7 @@ export default function VisualCanvas() {
     // A scene, an upload or a draft opened on purpose takes the canvas; the working copy waits.
     if (sceneId || searchParams.get('upload') === '1') return;
     try {
-      const cached = JSON.parse(localStorage.getItem(cacheKey) || (legacyKey ? localStorage.getItem(legacyKey) : null) || 'null') as { title?: string; draftId?: string | null; nodes?: HistoryNode[]; edges?: Edge[] } | null;
+      const cached = JSON.parse(localStorage.getItem(practiceKey(cacheKey)) || (legacyKey ? localStorage.getItem(practiceKey(legacyKey)) : null) || 'null') as { title?: string; draftId?: string | null; nodes?: HistoryNode[]; edges?: Edge[] } | null;
       if (cached?.nodes?.length) {
         setNodes(cached.nodes.map(hydrateNode));
         setEdges(cached.edges ?? []);
@@ -1183,8 +1188,8 @@ export default function VisualCanvas() {
     if (!key || sceneId) return;
     const t = setTimeout(() => {
       try {
-        if (!nodes.length) { localStorage.removeItem(key); return; }
-        localStorage.setItem(key, JSON.stringify({ title, draftId, nodes: cleanNodesForSave(nodes), edges }));
+        if (!nodes.length) { localStorage.removeItem(practiceKey(key)); return; }
+        localStorage.setItem(practiceKey(key), JSON.stringify({ title, draftId, nodes: cleanNodesForSave(nodes), edges }));
       } catch { /* storage full or unavailable: Save still keeps it on the account */ }
     }, 600);
     return () => clearTimeout(t);
@@ -1197,7 +1202,7 @@ export default function VisualCanvas() {
     setPublishing(true);
     try {
       if (!await save()) return;
-      window.location.href = `/workspace/traditional?type=flow&from_project=${activeProjectId ?? 'none'}`;
+      window.location.href = practiceHref(`/workspace/traditional?type=flow&from_project=${activeProjectId ?? 'none'}`);
     } finally {
       setPublishing(false);
     }
@@ -1214,7 +1219,7 @@ export default function VisualCanvas() {
     setShowBuildModal(true);
     setLoadingBuildScenes(true);
     try {
-      const res = await fetch(arcScenesUrl);
+      const res = await studioFetch(arcScenesUrl);
       const data = await res.json() as { scenes?: SceneListItem[] };
       const scenes = data.scenes || [];
       setBuildScenesList(scenes);
@@ -1236,7 +1241,7 @@ export default function VisualCanvas() {
       if (activeProjectId) params.project_id = activeProjectId;
       if (sceneIds?.length) params.scene_ids = sceneIds;
 
-      const res = await fetch('/api/v1/graph-build', {
+      const res = await studioFetch('/api/v1/graph-build', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(params),
@@ -1323,7 +1328,7 @@ export default function VisualCanvas() {
         formData.append('temperature', String(temperature));
         formData.append('mode', mode);
         if (activeProjectId) formData.append('project_id', activeProjectId);
-        const res = await fetch('/api/v1/import', { method: 'POST', body: formData });
+        const res = await studioFetch('/api/v1/import', { method: 'POST', body: formData });
         const data = await res.json();
         if (!res.ok) { showToast(data.error || tr("Import failed")); setImporting(false); return; }
         totalSaved   += data.saved   ?? 0;
@@ -1390,12 +1395,12 @@ export default function VisualCanvas() {
   };
 
   return (
-    <div className="flex flex-col h-[calc(100vh-3.5rem)]">
+    <div data-learning-graph={practice?"true":undefined} className={practice?"relative flex flex-col flex-1 min-h-0 min-w-0 overflow-hidden":"flex flex-col h-[calc(100vh-3.5rem)]"}>
       {/* Standalone mode banner */}
       {!sceneId && (
         <div className="flex items-center justify-between px-4 py-1.5 bg-gray-50 border-b border-gray-200 text-xs text-gray-500 shrink-0">
           <span>{tr("Visual Editor — standalone mode")}</span>
-          <a href="/workspace/arc-cloud" className="text-accent hover:underline">{tr("Go to Arc Cloud →")}</a>
+          <a href={practiceHref("/workspace/arc-cloud")} className="text-accent hover:underline">{tr("Go to Arc Cloud →")}</a>
         </div>
       )}
 
@@ -1516,7 +1521,7 @@ export default function VisualCanvas() {
                     <span className="text-gray-500">{tr("Scene:")}</span>
                     <span className="font-medium text-gray-800">{sceneName || tr("Loading...")}</span>
                     <a
-                      href="/workspace/arc-cloud"
+                      href={practiceHref("/workspace/arc-cloud")}
                       className="ml-3 text-xs text-indigo-600 hover:text-indigo-800 hover:underline transition-colors"
                     >{tr("← Back to Arc Cloud")}</a>
                   </div>
@@ -1563,7 +1568,7 @@ export default function VisualCanvas() {
                     onClick={() => save()}
                     disabled={saving}
                     className="px-3 py-1.5 text-xs font-medium bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 rounded-lg text-white transition-colors"
-                    title={tr("Save draft + sync changes to Clouds")}
+                    data-learning-target="graph-save" title={tr("Save draft + sync changes to Clouds")}
                   >
                     {saving ? tr("Saving...") : tr("💾 Save")}
                   </button>
@@ -1581,8 +1586,8 @@ export default function VisualCanvas() {
                       setExportingRunway(true);
                       try {
                         let projectTitle: string | undefined;
-                        try { projectTitle = localStorage.getItem('cc_chat_title') || undefined; } catch { /* ignore */ }
-                        const res = await fetch('/api/v1/export/runway', {
+                        try { projectTitle = localStorage.getItem(practiceKey('cc_chat_title')) || undefined; } catch { /* ignore */ }
+                        const res = await studioFetch('/api/v1/export/runway', {
                           method: 'POST',
                           headers: { 'Content-Type': 'application/json' },
                           body: JSON.stringify({ project_title: projectTitle, project_id: activeProjectId || undefined }),
@@ -1629,7 +1634,7 @@ export default function VisualCanvas() {
 
                   {/* Load from Cloud — opens scene selector, then AI builds graph */}
                   <button
-                    onClick={sceneId ? loadSceneItems : openBuildModal}
+                    data-learning-target="graph-build" onClick={sceneId ? loadSceneItems : openBuildModal}
                     disabled={autoBuilding || importingCloud}
                     className="px-2.5 py-1.5 text-xs font-medium rounded-lg bg-violet-600 text-white hover:bg-violet-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                     title={sceneId ? tr("Reload scene items") : tr("Select scenes and build a connected graph with AI")}
@@ -1722,7 +1727,7 @@ export default function VisualCanvas() {
                         className="px-4 py-2 rounded-lg text-sm text-gray-600 hover:bg-gray-100 transition-colors"
                       >{tr("Cancel")}</button>
                       <button
-                        onClick={() => handleAutoBuild(
+                        data-learning-target="graph-confirm" onClick={() => handleAutoBuild(
                           buildScenesList.length > 0
                             ? [...buildScenesChecked]
                             : undefined
@@ -1784,6 +1789,7 @@ export default function VisualCanvas() {
           nodes={nodes}
           edges={edges}
           onClose={() => setSelectedNodeId(null)}
+          practice={practice}
           onUpdate={handlePanelUpdate}
           onDelete={handleDeleteNode}
         />

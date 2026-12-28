@@ -1,5 +1,7 @@
 'use client';
 
+import { studioFetch } from '@/lib/learning/client';
+
 import { tr } from '@/i18n/client';
 import { useState, useRef } from 'react';
 
@@ -38,7 +40,7 @@ export default function FoamImportModal({ onClose, onDone }: FoamImportModalProp
 
       setPhase('extracting');
 
-      const res = await fetch('/api/v1/import/foam-clouds', {
+      const res = await studioFetch('/api/v1/import/foam-clouds', {
         method: 'POST',
         body: form,
       });

@@ -1,5 +1,7 @@
 'use client';
 
+import { studioFetch } from '@/lib/learning/client';
+
 import { tr, trFormula } from '@/i18n/client';
 import { useState } from 'react';
 import type { LibraryState } from '@/lib/state-maker';
@@ -30,7 +32,7 @@ export default function StateMaker({ onSaved, onCast, canCast }: { onSaved: (sav
     e.preventDefault();
     setBusy('find'); setError(''); setDone(''); setNote(''); setOptions([]);
     try {
-      const res = await fetch('/api/v1/states/generate', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ work, character, motivation }) });
+      const res = await studioFetch('/api/v1/states/generate', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ work, character, motivation }) });
       const d = await res.json().catch(() => ({}));
       if (!res.ok) { setError(d.message || d.error || tr("The states could not be made.")); return; }
       setNote(d.note || (d.known ? '' : tr("The AI does not know this story or character well enough to place moments in it. Try the full title, or add the author or year.")));
@@ -46,7 +48,7 @@ export default function StateMaker({ onSaved, onCast, canCast }: { onSaved: (sav
   const save = async () => {
     setBusy('save'); setError('');
     try {
-      const res = await fetch('/api/v1/states', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ states: chosen }) });
+      const res = await studioFetch('/api/v1/states', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ states: chosen }) });
       const d = await res.json().catch(() => ({}));
       if (!res.ok) { setError(d.message || d.error || tr("The states could not be saved.")); return; }
       const saved = d.saved as LibraryState[];

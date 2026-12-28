@@ -4,6 +4,7 @@ import { tr } from '@/i18n/client';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useState } from 'react';
+import { useProject } from '@/context/ProjectContext';
 
 interface NavItem {
   label: string;
@@ -47,12 +48,15 @@ function SectionLabel({ children }: { children: React.ReactNode }) {
 
 export default function Sidebar() {
   const pathname = usePathname();
+  const {practice}=useProject();
+  const target=(href:string)=>practice?href.replace("/workspace/","/learn/"):href;
+  const supported=(h:string)=>!practice||!["/workspace/add-to-cloud","/projects/new/chat","/workspace/engine"].includes(h);
   const [mobileOpen, setMobileOpen] = useState(false);
 
   const isActive = (href: string) =>
     href === '/'
       ? pathname === '/'
-      : pathname.startsWith(href.split('?')[0]);
+      : pathname.startsWith(target(href).split('?')[0]);
 
   const linkCls = (href: string, accent = false) =>
     `flex items-center gap-3 px-3 py-2 rounded-lg text-sm transition-colors ${
@@ -76,7 +80,7 @@ export default function Sidebar() {
         onKeyDown={event => { if (event.key === 'Escape') setMobileOpen(false); }}>
       {/* Logo */}
       <div className="px-5 py-5 border-b border-white/10">
-        <Link href="/workspace/arc-cloud" className="flex items-center gap-2">
+        <Link href={target("/workspace/arc-cloud")} className="flex items-center gap-2">
           <div className="w-8 h-8 rounded-lg bg-accent flex items-center justify-center text-white font-bold text-sm">{tr("CC")}</div>
           <div>
             <div className="font-semibold text-sm text-white leading-tight">{tr("ContextCloud")}</div>
@@ -87,7 +91,7 @@ export default function Sidebar() {
 
       <div className="px-3 pt-3">
         <Link
-          href="/new"
+          href={practice?"/learn/traditional":"/new"}
           className={`flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold transition-colors ${
             isActive('/new') ? 'bg-accent-hover text-white' : 'bg-accent text-white hover:bg-accent-hover'
           }`}
@@ -101,7 +105,7 @@ export default function Sidebar() {
           {MAIN_ITEMS.map((item) => (
             <Link
               key={item.href}
-              href={item.href}
+              href={target(item.href)}
               className={`flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-semibold transition-colors ${
                 isActive(item.href)
                   ? 'bg-white/10 text-white border-l-2 border-accent'
@@ -118,7 +122,7 @@ export default function Sidebar() {
         <SectionLabel>{tr("Clouds")}</SectionLabel>
         <div className="space-y-0.5">
           {CLOUD_ITEMS.map((item) => (
-            <Link key={item.href} href={item.href} className={linkCls(item.href)}>
+            <Link key={item.href} href={target(item.href)} className={linkCls(item.href)}>
               <item.icon className="w-4 h-4 shrink-0" />
               {tr(item.label)}
             </Link>
@@ -128,8 +132,8 @@ export default function Sidebar() {
         {/* CAPTURE section */}
         <SectionLabel>{tr("Capture")}</SectionLabel>
         <div className="space-y-0.5">
-          {CAPTURE_ITEMS.map((item) => (
-            <Link key={item.href} href={item.href} className={linkCls(item.href)}>
+          {CAPTURE_ITEMS.filter(item=>supported(item.href)).map((item) => (
+            <Link key={item.href} href={target(item.href)} className={linkCls(item.href)}>
               <item.icon className="w-4 h-4 shrink-0" />
               {tr(item.label)}
             </Link>
@@ -139,8 +143,8 @@ export default function Sidebar() {
         {/* TOOLS section */}
         <SectionLabel>{tr("Tools")}</SectionLabel>
         <div className="space-y-0.5">
-          {TOOL_ITEMS.map((item) => (
-            <Link key={item.href} href={item.href} className={linkCls(item.href)}>
+          {TOOL_ITEMS.filter(item=>supported(item.href)).map((item) => (
+            <Link key={item.href} href={target(item.href)} className={linkCls(item.href)}>
               <item.icon className="w-4 h-4 shrink-0" />
               {tr(item.label)}
             </Link>
@@ -149,8 +153,10 @@ export default function Sidebar() {
       </nav>
 
       {/* Footer */}
-      <Link href="/wallet" className="mx-4 my-2 text-xs text-amber-300">Context Tokens · Wallet</Link>
+      {!practice&&<Link href="/wallet" className="mx-4 my-2 text-xs text-amber-300">Context Tokens · Wallet</Link>}
       <div className="px-3 py-3 border-t border-white/10 space-y-0.5">
+        {!practice?<a href="/learn" className="block px-3 py-2 rounded-lg text-sm font-semibold text-white bg-white/10">Learn by doing</a>:<a href="/workspace/arc-cloud" className="block px-3 py-2 rounded-lg text-sm font-semibold text-white bg-white/10">Exit practice</a>}
+        {!practice&&<>
         <Link
           href="/drafts"
           className={`flex items-center gap-2 px-3 py-1.5 text-xs rounded-lg transition-colors ${
@@ -175,7 +181,7 @@ export default function Sidebar() {
           rel="noopener noreferrer"
           className="flex items-center gap-2 px-3 py-1.5 text-xs text-white/40 hover:text-white/70 transition-colors"
         >
-          <ExternalIcon className="w-3 h-3" />{tr("contextube.ai")}</a>
+          <ExternalIcon className="w-3 h-3" />{tr("contextube.ai")}</a></>}
       </div>
     </aside>
     </>
