@@ -97,7 +97,7 @@ export default function Header() {
   };
 
   if (practice) return <><header className="h-14 border-b border-border flex items-center justify-between gap-2 px-3 md:px-6 bg-card-bg shrink-0">
-    <div className="px-3 py-1.5 font-medium text-sm truncate">{activeProject?.title}</div><div className="flex items-center gap-3"><span className="hidden sm:inline text-xs text-muted">Practice only · prepared AI responses · no charges or publication</span><a href="/workspace/arc-cloud" className="text-xs text-accent font-medium">Exit practice</a></div>
+    <div className="px-3 py-1.5 font-medium text-sm truncate">{activeProject?.title}</div><div className="flex items-center gap-3"><span className="hidden sm:inline text-xs text-muted">{tr("Practice only · prepared AI responses · no charges or publication")}</span><a href="/workspace/arc-cloud" data-learning-exit className="text-xs text-accent font-medium">{tr("Exit practice")}</a></div>
   </header><LearningGuide/></>;
   return (
     <>

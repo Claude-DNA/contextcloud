@@ -37,3 +37,49 @@ describe('native Studio learning sandbox',()=>{
   await request('/api/v1/projects/'+PRACTICE_ID+'/illustration-style','PUT',{style:'Cinematic twilight'});const next=await(await request('/api/v1/cloud-items/learn-wolf/illustrate','POST',{})).json();expect(next.image.url).toContain('wolf-twilight.svg')
  });
 })
+
+describe('Russian native learning sandbox',()=>{
+ it('localizes the same project and source, preserving stable card IDs and exact L2 evidence',async()=>{
+  vi.stubGlobal('document',{documentElement:{lang:'ru'}});
+  try{
+   resetPractice();
+   const p=await(await request('/api/v1/projects')).json();
+   expect(p.projects[0].title).toBe('Три поросёнка · Учебный проект');
+   expect(load().items.find(i=>i.id==='learn-first')?.title).toBe('Первый поросёнок');
+   const d=await(await request('/api/v1/flows/draft','POST',{})).json();
+   const {practiceSource,practiceStoragePrefix}=await import('./data');
+   expect(practiceSource('ru')).toContain(d.chunks[1].source_quote);
+   expect(d.chunks[1].source_quote).toBe('Волк попробовал ещё раз, но кирпичный дом устоял.');
+   expect(validateFlow(d.title,d.chunks,{rights:'own'})).toEqual([]);
+   expect(practiceStoragePrefix()).toBe('cc-learning-ru:');
+   expect((await request('/api/v1/publish-cloud','POST',{})).status).toBe(403);
+  }finally{vi.unstubAllGlobals()}
+ });
+ it('generates Russian identity, audition, graph and illustration samples without translation of canonical ids',async()=>{
+  vi.stubGlobal('document',{documentElement:{lang:'ru'}});
+  try{
+   resetPractice();
+   const id=readIdentity((await(await request('/api/v1/engine/generate','POST',{mode:'generate',description:'Строительный инспектор'})).json()).character);
+   expect(id.name).toBe('Хейзел');expect(id.summary).toContain('инспектор');
+   const newChar=await(await request('/api/v1/cloud-items','POST',{cloud_type:'characters',title:id.name,content:id.summary,metadata:{engine:{identity:id}}})).json();
+   const scene=await(await request('/api/v1/cloud-items','POST',{cloud_type:'arc',title:'Приходит строительный инспектор',content:'Хейзел помогает'})).json();
+   const states=(await(await request('https://contextube.ai/api/v1/states')).json()).states;
+   expect(states[0].character).toBe('Первый поросёнок');expect(states[0].base).toEqual(['fear','shame']);
+   const play=await(await request('/api/v1/audition','POST',{cast:[{state:states[0],weight:25},{state:states[1],weight:75}],name:id.name,scene:'Хейзел у кирпичного дома предупреждает братьев.'})).json();
+   expect(play.take).toMatch(/^Хейзел.*[а-я]/i);
+   expect((await request('/api/v1/cloud-items/'+newChar.item.id+'/state-arc','POST',{beat:scene.item.title,state:'Спокойствие',formula:{base:['hope'],missing:['fear'],modifier:'calm'},audition:play.take})).ok).toBe(true);
+   const g=await(await request('/api/v1/graph-build','POST',{})).json();
+   expect(g.nodes.some((n:any)=>n.data.title==='Состояние перед сценой')).toBe(true);
+   expect(g.nodes.find((n:any)=>n.id==='stateout_'+newChar.item.id+'_'+scene.item.id).data.stateFormula.base).toEqual(['hope','fear']);
+   await request('/api/v1/projects/'+PRACTICE_ID+'/illustration-style','PUT',{style:'Графический роман'});
+   expect((await(await request('/api/v1/cloud-items/learn-wolf/illustrate','POST',{})).json()).image.url).toContain('wolf-graphic.svg');
+  }finally{vi.unstubAllGlobals()}
+ });
+ it('keeps English practice separate from the Russian reset',()=>{
+  resetPractice();
+  expect(load().items.find(i=>i.id==='learn-first')?.title).toBe('First pig');
+  vi.stubGlobal('document',{documentElement:{lang:'ru'}});
+  try{resetPractice();expect(load().items.find(i=>i.id==='learn-first')?.title).toBe('Первый поросёнок')}finally{vi.unstubAllGlobals()}
+  expect(load().items.find(i=>i.id==='learn-first')?.title).toBe('First pig');
+ });
+});

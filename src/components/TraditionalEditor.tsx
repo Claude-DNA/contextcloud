@@ -129,7 +129,7 @@ function FlowEditorInner() {
         type: data.unverified ? 'info' : 'success',
         text: data.unverified
           ? tr("Draft ready. {unverified} quote{value} couldn't be found in your source and {value2} marked: check {value3} before publishing.", { unverified: data.unverified, value: data.unverified === 1 ? '' : 's', value2: data.unverified === 1 ? 'is' : 'are', value3: data.unverified === 1 ? 'it' : 'them' })
-          : practice ? "Sample draft ready. Review the layers and save your draft." : tr("Draft ready. Edit anything, then publish."),
+          : practice ? tr("Sample draft ready. Review the layers and save your draft.") : tr("Draft ready. Edit anything, then publish."),
       });
     } catch {
       setMessage({ type: 'error', text: tr("Drafting failed. Check your connection and try again.") });
@@ -254,7 +254,7 @@ function FlowEditorInner() {
             className="px-4 py-2 text-sm border border-border rounded-lg hover:bg-gray-50 transition-colors disabled:opacity-50">
             {saving ? tr("Saving…") : tr("Save draft")}
           </button>
-          <button onClick={publish} disabled={practice || publishing || drafting} title={practice?"Practice mode never publishes":undefined}
+          <button onClick={publish} disabled={practice || publishing || drafting} title={practice?tr("Practice mode never publishes"):undefined}
             className="px-4 py-2 text-sm bg-accent text-white rounded-lg hover:bg-accent-hover transition-colors disabled:opacity-50">
             {publishing ? tr("Publishing…") : tr("Publish to ConteXtube")}
           </button>
@@ -304,7 +304,7 @@ function FlowEditorInner() {
           )}
           {projectInfo && (
             <span className="text-xs text-muted">
-              {projectInfo.items}{" "}{tr("item")}{projectInfo.items === 1 ? '' : 's'}{projectInfo.has_source ? tr(" · source text stored") : ''}
+              {tr(projectInfo.items===1?"{count} item":"{count} items",{count:projectInfo.items})}{projectInfo.has_source ? tr(" · source text stored") : ''}
             </span>
           )}
         </div>

@@ -1,5 +1,5 @@
 'use client';
-import { practiceRequest } from './data';
+import { practiceRequest, practiceText, practiceStoragePrefix } from './data';
 /** A learning document is entered/exited by a full navigation. This captured boundary means
  * delayed callbacks cannot fall through into production even after a route transition. */
 let practiceDocument = typeof window !== 'undefined' && /^\/learn(?:\/|$)/.test(window.location.pathname);
@@ -16,7 +16,7 @@ if(typeof window!=='undefined'&&practiceDocument){
   if(url.pathname.startsWith('/api/v1/'))return practiceRequest(input,init);
   if(url.origin===window.location.origin&&url.pathname.startsWith('/api/')){
    if(url.pathname==='/api/auth/session'&&(init?.method??'GET')==='GET')return Promise.resolve(new Response('null',{headers:{'content-type':'application/json'}}));
-   return Promise.resolve(new Response(JSON.stringify({error:'Practice mode is isolated from account APIs.'}),{status:403,headers:{'content-type':'application/json'}}));
+   return Promise.resolve(new Response(JSON.stringify({error:practiceText('Practice mode is isolated from account APIs.')}),{status:403,headers:{'content-type':'application/json'}}));
   }
   return original(input,init);
  };
@@ -25,7 +25,7 @@ export function studioFetch(input:RequestInfo|URL,init?:RequestInit):Promise<Res
  if(inPractice())return practiceRequest(input,init);
  return fetch(input,init);
 }
-export function practiceKey(key:string){return inPractice()?'cc-learning:'+key:key}
+export function practiceKey(key:string){return inPractice()?practiceStoragePrefix()+key:key}
 export function practiceHref(href:string){
  if(!inPractice())return href;
  if(href.startsWith('/workspace/'))return href.replace('/workspace/','/learn/');

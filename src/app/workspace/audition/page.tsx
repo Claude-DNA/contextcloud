@@ -303,7 +303,7 @@ export default function AuditionPage() {
                       <ul className="mt-3 space-y-1">
                         {blend.strengths.map((s) => (
                           <li key={s.id} className="flex items-center gap-2 text-xs text-muted">
-                            <span className="w-20 shrink-0 text-foreground">{s.share < 0 ? '− ' : ''}{ATOMIC_STATE_MAP[s.id]?.label}</span>
+                            <span className="w-20 shrink-0 text-foreground">{s.share < 0 ? '− ' : ''}{tr(ATOMIC_STATE_MAP[s.id]?.label)}</span>
                             <span className="h-2 flex-1 overflow-hidden rounded-full bg-gray-200">
                               <span className="block h-full rounded-full" style={{ width: `${Math.round(Math.abs(s.share) * 100)}%`, background: s.share < 0 ? 'repeating-linear-gradient(45deg,#9ca3af,#9ca3af 3px,#e5e7eb 3px,#e5e7eb 6px)' : ATOMIC_STATE_MAP[s.id]?.color }} />
                             </span>

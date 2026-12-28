@@ -229,7 +229,7 @@ function ItemForm({ config, initial, onSave, onCancel, saving }: ItemFormProps) 
               className={inputCls}
             >
               <option value="">{tr("— select —")}</option>
-              {f.options.map(o => <option key={o} value={o}>{o}</option>)}
+              {f.options.map(o => <option key={o} value={o}>{tr(o)}</option>)}
             </select>
           ) : (
             <input
@@ -629,7 +629,7 @@ export default function CloudItemsPage({ cloudType }: { cloudType: CloudType }) 
                                   <a href={item.metadata[f.key]} target="_blank" rel="noopener noreferrer"
                                     className="text-xs text-accent hover:underline">{item.metadata[f.key]}</a>
                                 ) : (
-                                  <span className="text-xs font-medium" style={{ color: config.colorHex }}>{item.metadata[f.key]}</span>
+                                  <span className="text-xs font-medium" style={{ color: config.colorHex }}>{f.options?tr(item.metadata[f.key]):item.metadata[f.key]}</span>
                                 )}
                               </div>
                             ))}

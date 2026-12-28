@@ -2,7 +2,8 @@
 
 import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
 import { useSession } from 'next-auth/react';
-import { PROJECT, PRACTICE_ID, load } from '@/lib/learning/data';
+import { useLocale } from '@/i18n/client';
+import { practiceProject, PRACTICE_ID, load } from '@/lib/learning/data';
 import { inPractice } from '@/lib/learning/client';
 
 interface Project {
@@ -103,7 +104,8 @@ export function useProject() {
 }
 
 export function PracticeProjectProvider({children}:{children:React.ReactNode}) {
- const [project,setProject]=useState(PROJECT);
- useEffect(()=>{const refresh=()=>setProject({...PROJECT,item_count:load().items.length});refresh();window.addEventListener('cc-learning-update',refresh);return()=>window.removeEventListener('cc-learning-update',refresh)},[]);
- return <ProjectContext.Provider value={{practice:true,activeProjectId:PRACTICE_ID,projectReady:true,projects:[project],setActiveProjectId:()=>{},refreshProjects:async()=>{setProject({...PROJECT,item_count:load().items.length})}}}>{children}</ProjectContext.Provider>
+ const locale=useLocale();
+ const [project,setProject]=useState(()=>practiceProject(locale));
+ useEffect(()=>{const refresh=()=>setProject({...practiceProject(locale),item_count:load().items.length});refresh();window.addEventListener('cc-learning-update',refresh);return()=>window.removeEventListener('cc-learning-update',refresh)},[locale]);
+ return <ProjectContext.Provider value={{practice:true,activeProjectId:PRACTICE_ID,projectReady:true,projects:[project],setActiveProjectId:()=>{},refreshProjects:async()=>{setProject({...practiceProject(locale),item_count:load().items.length})}}}>{children}</ProjectContext.Provider>
 }

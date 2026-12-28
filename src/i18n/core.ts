@@ -4,11 +4,12 @@
  * dictionary keyed by the English original, so anything not yet translated still shows in English.
  */
 import ru from './ru.json';
+import learningRu from './learning-ru.json';
 
 export type Locale = 'en' | 'ru';
 export const LOCALES: Locale[] = ['en', 'ru'];
 
-const DICTIONARIES: Record<Locale, Record<string, string>> = { en: {}, ru: ru as Record<string, string> };
+const DICTIONARIES: Record<Locale, Record<string, string>> = { en: {}, ru: { ...learningRu, ...ru } as Record<string, string> };
 
 /** The language for a request's host name: ru.* is Russian, everything else English. */
 export function localeFromHost(host?: string | null): Locale {

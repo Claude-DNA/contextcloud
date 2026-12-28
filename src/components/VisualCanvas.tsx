@@ -204,6 +204,18 @@ export default function VisualCanvas() {
   const {practice}=useProject();
   const session=practice?{user:{id:"learning"}}:accountSession;
   const reactFlowInstance = useReactFlow();
+  useEffect(()=>{
+    if(!practice)return;
+    const focus=(event:Event)=>{
+      const id=(event as CustomEvent<{id:string}>).detail?.id;
+      if(!id||!reactFlowInstance.getNode(id))return;
+      // Center the actual node after the guide's feedback changes its height. This keeps it
+      // selectable below the floating toolbar instead of merely outlining an obscured node.
+      requestAnimationFrame(()=>requestAnimationFrame(()=>void reactFlowInstance.fitView({nodes:[{id}],padding:.5,maxZoom:1,duration:250})));
+    };
+    window.addEventListener('cc-learning-focus-node',focus);
+    return()=>window.removeEventListener('cc-learning-focus-node',focus);
+  },[practice,reactFlowInstance]);
   const { activeProjectId, projects, projectReady } = useProject();
 
   const [title, setTitle] = useState('Untitled Graph');

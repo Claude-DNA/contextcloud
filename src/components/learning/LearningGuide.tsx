@@ -2,7 +2,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { usePathname } from 'next/navigation';
 import Link from 'next/link';
-import { load, resetPractice, SOURCE } from '@/lib/learning/data';
+import { tr, useLocale } from '@/i18n/client';
+import { load, resetPractice, practiceSource, practiceStoragePrefix } from '@/lib/learning/data';
 
 type Instruction = { action: string; find?: string; selector?: string; within?: string; example?: string; result?: string };
 type Lesson = { route: string; level: 1|2|3; title: string; steps: Instruction[]; why: string; check?: string };
@@ -48,7 +49,7 @@ const LESSONS: Lesson[] = [
  ],why:'A reference explains the specific idea, mood or technique you want to borrow. It is not an instruction to copy a story or character.'},
  {route:'visual',level:2,title:'Build the visual story graph',check:'graph',steps:[
   {action:'Click Build graph in the canvas toolbar.',find:'Build graph'},
-  {action:'Leave the five beats checked, then click Build graph in the dialog.',find:'Build graph',result:'Scene nodes and their connections appear on the canvas.'},
+  {action:'Leave the intended beats checked, then click Build graph in the dialog.',find:'Build graph',result:'Scene nodes and their connections appear on the canvas.'},
   {action:'Click Fit View to see the connected graph.',find:'Fit View',result:'Follow the scene chain and see the state, place and rule nodes.'},
   {action:'Select the Entering state node and inspect its formula.',find:'Entering state',result:'The formula distinguishes feelings from the emotion shown to others.'}
  ],why:'The graph visualizes the connections between events, people, states, rules and ideas. A state is a character’s condition in a specific moment, not a second identity.'},
@@ -159,10 +160,11 @@ const TARGETS:Record<string,Target[]>={
 function clearHighlight(){document.querySelectorAll('.learning-highlight').forEach(e=>e.classList.remove('learning-highlight'))}
 function shownElement(selector:string|undefined){if(!selector)return null;return [...document.querySelectorAll<HTMLElement>(selector)].find(e=>{const rect=e.getBoundingClientRect();return rect.width>0&&rect.height>0&&getComputedStyle(e).visibility!=='hidden'&&!e.closest('[aria-hidden="true"]')})??null}
 
-const PROGRESS='cc-learning:steps';
-const STEP_KEY='cc-learning:instruction:';
-function storedStep(route:string,max:number){try{const done=JSON.parse(localStorage.getItem(PROGRESS)||'[]');if(done.includes(route))return 0;const n=Number(localStorage.getItem(STEP_KEY+route)||0);return Number.isInteger(n)?Math.max(0,Math.min(max-1,n)):0}catch{return 0}}
+const PROGRESS=()=>practiceStoragePrefix()+'steps';
+const STEP_KEY=()=>practiceStoragePrefix()+'instruction:';
+function storedStep(route:string,max:number){try{const done=JSON.parse(localStorage.getItem(PROGRESS())||'[]');if(done.includes(route))return 0;const n=Number(localStorage.getItem(STEP_KEY()+route)||0);return Number.isInteger(n)?Math.max(0,Math.min(max-1,n)):0}catch{return 0}}
 export default function LearningGuide(){
+ const locale=useLocale();
  const pathname=usePathname(),slug=pathname.split('/')[2]||'traditional';
  const index=Math.max(0,LESSONS.findIndex(l=>l.route===slug)),lesson=LESSONS[index],next=LESSONS[index+1];
  const [open,setOpen]=useState(true),[completed,setCompleted]=useState<string[]>([]),[markers,setMarkers]=useState<string[]>([]),[hint,setHint]=useState('');
@@ -170,57 +172,58 @@ export default function LearningGuide(){
  const [position,setPosition]=useState({route:'',n:0});
  const n=position.route===slug?Math.min(position.n,lesson.steps.length-1):0;
  const step=lesson.steps[n],last=n===lesson.steps.length-1;
- useEffect(()=>{const update=()=>setMarkers([...load().milestones]);update();try{setCompleted(JSON.parse(localStorage.getItem(PROGRESS)||'[]'));setOpen(localStorage.getItem('cc-learning:guide')!=='closed')}catch{}window.addEventListener('cc-learning-update',update);return()=>window.removeEventListener('cc-learning-update',update)},[]);
+ useEffect(()=>{const update=()=>setMarkers([...load().milestones]);update();try{setCompleted(JSON.parse(localStorage.getItem(PROGRESS())||'[]'));setOpen(localStorage.getItem(practiceStoragePrefix()+'guide')!=='closed')}catch{}window.addEventListener('cc-learning-update',update);return()=>window.removeEventListener('cc-learning-update',update)},[]);
  useEffect(()=>{clearHighlight();setPosition({route:slug,n:storedStep(slug,lesson.steps.length)});setHint('');return clearHighlight},[slug,lesson.steps.length]);
  useEffect(()=>{const guide=guideRef.current;if(!guide)return;const update=()=>{const bottom=Math.min(window.innerHeight-100,Math.max(0,guide.getBoundingClientRect().bottom));document.documentElement.style.setProperty('--learning-guide-bottom',bottom+'px')};const observer=new ResizeObserver(update);observer.observe(guide);window.addEventListener('scroll',update,{passive:true});window.addEventListener('resize',update);update();return()=>{observer.disconnect();window.removeEventListener('scroll',update);window.removeEventListener('resize',update);document.documentElement.style.removeProperty('--learning-guide-bottom')}},[]);
 
  const verified=!!lesson.check&&markers.includes(lesson.check);
- function complete(){clearHighlight();const list=[...new Set([...completed,lesson.route])];setCompleted(list);try{localStorage.setItem(PROGRESS,JSON.stringify(list))}catch{}}
- function select(k:number){clearHighlight();setPosition({route:slug,n:k});setHint('');try{localStorage.setItem(STEP_KEY+slug,String(k))}catch{}}
+ function complete(){clearHighlight();const list=[...new Set([...completed,lesson.route])];setCompleted(list);try{localStorage.setItem(PROGRESS(),JSON.stringify(list))}catch{}}
+ function select(k:number){clearHighlight();setPosition({route:slug,n:k});setHint('');try{localStorage.setItem(STEP_KEY()+slug,String(k))}catch{}}
  function locate(){
   clearHighlight();
-  const t=TARGETS[lesson.route]?.[n];if(!t){setHint('Follow the instruction shown above.');return}
+  const t=TARGETS[lesson.route]?.[n];if(!t){setHint(tr('Follow the instruction shown above.'));return}
   let el=shownElement(t.selector),fallback=false;
   const openNode=document.querySelector<HTMLElement>('[data-learning-node-panel="true"]');
   let panelHint='';
   if(openNode&&(lesson.route==='visual'||lesson.route==='visual-advanced')){
    if(lesson.route==='visual'&&n===3&&openNode.dataset.learningNodeId?.startsWith('statein_')){
-    const formula=shownElement(target('node-formula'));el=formula?.parentElement??shownElement(target('node-close'));panelHint='Inspect the formula in the open state editor.';
-   } else {el=shownElement(target('node-close'));panelHint='Close the node editor first, then find the canvas control.'}
+    const formula=shownElement(target('node-formula'));el=formula?.parentElement??shownElement(target('node-close'));panelHint=tr('Inspect the formula in the open state editor.');
+   } else {el=shownElement(target('node-close'));panelHint=tr('Close the node editor first, then find the canvas control.')}
   }
   if(!el&&t.fallback){el=shownElement(t.fallback);fallback=!!el}
-  if(!el){setHint(t.prompt||'The control is not on screen. Return to the preceding step and try it first.');return}
+  if(!el){setHint(tr(t.prompt||'The control is not on screen. Return to the preceding step and try it first.'));return}
   el.classList.add('learning-highlight');
   // Keep the actual target visible until the learner changes instructions. No expiring timeout.
   // Do not hide the sidebar by horizontally scrolling the document.
-  el.scrollIntoView({behavior:'smooth',block:'center',inline:'nearest'});
+  if(el.classList.contains('react-flow__node')&&el.dataset.id){window.dispatchEvent(new CustomEvent('cc-learning-focus-node',{detail:{id:el.dataset.id}}))}
+  else el.scrollIntoView({behavior:'smooth',block:'center',inline:'nearest'});
   if(panelHint)setHint(panelHint);
-  else if(t.prompt&&fallback)setHint(t.prompt+' The required control is highlighted.');
-  else if((el as HTMLButtonElement).disabled)setHint('The highlighted control is disabled. Complete its required fields or preceding action first.');
-  else setHint('The highlighted control is ready. Follow the instruction and press Done.');
+  else if(t.prompt&&fallback)setHint(tr(t.prompt)+tr(' The required control is highlighted.'));
+  else if((el as HTMLButtonElement).disabled)setHint(tr('The highlighted control is disabled. Complete its required fields or preceding action first.'));
+  else setHint(tr('The highlighted control is ready. Follow the instruction and press Done.'));
  }
- const choose=(v:boolean)=>{if(!v)clearHighlight();setOpen(v);try{localStorage.setItem('cc-learning:guide',v?'open':'closed')}catch{}};
- return <section ref={guideRef} data-learning-guide className="sticky top-0 z-[60] shrink-0 border-b border-indigo-200 bg-indigo-50 px-4 py-3 md:px-6" aria-label="Practice guide">
-  <div className="flex flex-wrap items-center justify-between gap-2"><div className="flex items-center gap-2 text-xs font-semibold text-indigo-700"><span>LEVEL {lesson.level} · LESSON {index+1}/{LESSONS.length}</span><span className="rounded bg-white px-2 py-0.5 text-indigo-800">{completed.length} completed</span></div><div className="flex gap-3 items-center"><button className="text-xs text-indigo-700 underline" onClick={()=>choose(!open)}>{open?'Hide guide':'Show guide'}</button><button className="text-xs text-muted hover:text-red-700" onClick={()=>{if(confirm('Reset the practice project and lessons? Your real Studio projects will not change.')){resetPractice();window.location.href='/learn'}}}>Reset</button></div></div>
-  {open&&<div className="mt-2 max-w-5xl"><div className="flex flex-wrap gap-2 items-center"><h2 className="text-base font-semibold text-foreground">{lesson.title}</h2><span className="text-sm text-indigo-700 font-medium">Step {n+1} of {lesson.steps.length}</span></div>
-   <div className="flex gap-1 my-2" aria-label="Lesson instructions">{lesson.steps.map((_,k)=><button key={k} onClick={()=>select(k)} className={'flex-1 max-w-16 h-1.5 rounded-full '+(k<=n?'bg-indigo-600':'bg-indigo-200')} aria-label={'Go to instruction '+(k+1)} aria-current={k===n?'step':undefined}/>)}</div>
+ const choose=(v:boolean)=>{if(!v)clearHighlight();setOpen(v);try{localStorage.setItem(practiceStoragePrefix()+'guide',v?'open':'closed')}catch{}};
+ return <section ref={guideRef} data-learning-guide className="sticky top-0 z-[60] shrink-0 border-b border-indigo-200 bg-indigo-50 px-4 py-3 md:px-6" aria-label={tr("Practice guide")}>
+  <div className="flex flex-wrap items-center justify-between gap-2"><div className="flex items-center gap-2 text-xs font-semibold text-indigo-700"><span>{tr('LEVEL {level} · LESSON {lesson}/{total}',{level:lesson.level,lesson:index+1,total:LESSONS.length})}</span><span className="rounded bg-white px-2 py-0.5 text-indigo-800">{tr('{count} completed',{count:completed.length})}</span></div><div className="flex gap-3 items-center"><button className="text-xs text-indigo-700 underline" onClick={()=>choose(!open)}>{tr(open?'Hide guide':'Show guide')}</button><button className="text-xs text-muted hover:text-red-700" onClick={()=>{if(confirm(tr('Reset the practice project and lessons? Your real Studio projects will not change.'))){resetPractice();window.location.href='/learn'}}}>{tr('Reset')}</button></div></div>
+  {open&&<div className="mt-2 max-w-5xl"><div className="flex flex-wrap gap-2 items-center"><h2 className="text-base font-semibold text-foreground">{tr(lesson.title)}</h2><span className="text-sm text-indigo-700 font-medium">{tr('Step {step} of {total}',{step:n+1,total:lesson.steps.length})}</span></div>
+   <div className="flex gap-1 my-2" aria-label={tr("Lesson instructions")}>{lesson.steps.map((_,k)=><button key={k} onClick={()=>select(k)} className={'flex-1 max-w-16 h-1.5 rounded-full '+(k<=n?'bg-indigo-600':'bg-indigo-200')} aria-label={tr('Go to instruction {step}',{step:k+1})} aria-current={k===n?'step':undefined}/>)}</div>
    <div className="rounded-lg border border-indigo-200 bg-white p-3 flex flex-wrap gap-3 items-start justify-between">
-    <div className="min-w-0 flex-1"><div className="flex gap-2 items-start"><span className="shrink-0 rounded bg-indigo-600 text-white px-2 text-sm font-bold">{n+1}</span><p className="font-semibold text-sm sm:text-base text-foreground">{step.action}</p></div>
-     {step.example&&<div className="mt-2 flex items-center gap-2 flex-wrap"><span className="text-xs font-semibold text-muted">TRY THIS:</span><code className="px-2 py-1 rounded bg-indigo-50 text-sm text-indigo-900 break-words whitespace-pre-wrap">{step.example}</code><button className="text-xs text-indigo-700 underline" onClick={async()=>{try{await navigator.clipboard.writeText(step.example!);setHint('Example copied. Paste it into the field.')}catch{setHint('Select and copy the example text manually.')}}}>Copy</button></div>}
-     {step.result&&<p className="mt-1 text-sm text-muted"><strong>Look for:</strong> {step.result}</p>}
+    <div className="min-w-0 flex-1"><div className="flex gap-2 items-start"><span className="shrink-0 rounded bg-indigo-600 text-white px-2 text-sm font-bold">{n+1}</span><p className="font-semibold text-sm sm:text-base text-foreground">{tr(step.action)}</p></div>
+     {step.example&&<div className="mt-2 flex items-center gap-2 flex-wrap"><span className="text-xs font-semibold text-muted">{tr('TRY THIS:')}</span><code className="px-2 py-1 rounded bg-indigo-50 text-sm text-indigo-900 break-words whitespace-pre-wrap">{tr(step.example)}</code><button className="text-xs text-indigo-700 underline" onClick={async()=>{try{await navigator.clipboard.writeText(tr(step.example!));setHint(tr('Example copied. Paste it into the field.'))}catch{setHint(tr('Select and copy the example text manually.'))}}}>{tr('Copy')}</button></div>}
+     {step.result&&<p className="mt-1 text-sm text-muted"><strong>{tr('Look for:')}</strong> {tr(step.result)}</p>}
      {hint&&<p role="status" className="mt-1 text-xs text-indigo-700">{hint}</p>}
     </div>
-    {TARGETS[lesson.route]?.[n]&&<button onClick={locate} className="shrink-0 px-3 py-2 rounded-lg border border-indigo-200 text-sm font-semibold text-indigo-700 bg-indigo-50">Find control</button>}
+    {TARGETS[lesson.route]?.[n]&&<button onClick={locate} className="shrink-0 px-3 py-2 rounded-lg border border-indigo-200 text-sm font-semibold text-indigo-700 bg-indigo-50">{tr('Find control')}</button>}
    </div>
    <div className="mt-2 flex items-center flex-wrap gap-2">
-    {n>0?<button className="px-3 py-1.5 rounded-lg text-sm text-indigo-700" onClick={()=>select(n-1)}>Back one step</button>:index>0&&<Link className="px-3 py-1.5 rounded-lg text-sm text-indigo-700" href={'/learn/'+LESSONS[index-1].route} onClick={()=>{try{localStorage.removeItem(STEP_KEY+LESSONS[index-1].route)}catch{}}}>Previous lesson</Link>}
-    {!last?<button onClick={()=>select(n+1)} className="px-3 py-2 rounded-lg text-sm font-semibold bg-accent text-white">Done · next step</button>:next?<Link onClick={complete} href={'/learn/'+next.route} className="px-3 py-2 rounded-lg text-sm font-semibold bg-accent text-white">Done · next lesson</Link>:<button onClick={complete} className="px-3 py-2 rounded-lg text-sm font-semibold bg-accent text-white">Finish training</button>}
-    {verified&&<span className="text-xs font-medium text-emerald-700">✓ Practice action saved</span>}
-    <details className="text-sm"><summary className="cursor-pointer text-indigo-700 font-medium">Why?</summary><p className="mt-2 max-w-xl text-muted">{lesson.why}</p></details>
-    {lesson.level===1&&<details className="text-sm"><summary className="cursor-pointer text-indigo-700 font-medium">Read source</summary><p className="whitespace-pre-line mt-2 text-muted max-w-3xl">{SOURCE}</p><p className="mt-2 text-xs text-muted"><a href="https://contextube.ai/for-agents" target="_blank" rel="noopener" className="underline">ConteXtube agent guide</a></p></details>}
-    <details className="text-xs text-muted"><summary className="cursor-pointer font-medium">All lessons</summary><div className="mt-2 flex flex-wrap gap-2 max-w-3xl">{LESSONS.map(l=><Link key={l.route} href={'/learn/'+l.route} className="px-2 py-1 bg-white border rounded text-indigo-700">{completed.includes(l.route)?'✓ ':''}{l.level} · {l.title}</Link>)}</div></details>
+    {n>0?<button className="px-3 py-1.5 rounded-lg text-sm text-indigo-700" onClick={()=>select(n-1)}>{tr('Back one step')}</button>:index>0&&<Link className="px-3 py-1.5 rounded-lg text-sm text-indigo-700" href={'/learn/'+LESSONS[index-1].route} onClick={()=>{try{localStorage.removeItem(STEP_KEY()+LESSONS[index-1].route)}catch{}}}>{tr('Previous lesson')}</Link>}
+    {!last?<button onClick={()=>select(n+1)} className="px-3 py-2 rounded-lg text-sm font-semibold bg-accent text-white">{tr('Done · next step')}</button>:next?<Link onClick={complete} href={'/learn/'+next.route} className="px-3 py-2 rounded-lg text-sm font-semibold bg-accent text-white">{tr('Done · next lesson')}</Link>:<button onClick={complete} className="px-3 py-2 rounded-lg text-sm font-semibold bg-accent text-white">{tr('Finish training')}</button>}
+    {verified&&<span className="text-xs font-medium text-emerald-700">{tr('✓ Practice action saved')}</span>}
+    <details className="text-sm"><summary className="cursor-pointer text-indigo-700 font-medium">{tr('Why?')}</summary><p className="mt-2 max-w-xl text-muted">{tr(lesson.why)}</p></details>
+    {lesson.level===1&&<details className="text-sm"><summary className="cursor-pointer text-indigo-700 font-medium">{tr('Read source')}</summary><p className="whitespace-pre-line mt-2 text-muted max-w-3xl">{practiceSource(locale)}</p><p className="mt-2 text-xs text-muted"><a href="https://contextube.ai/for-agents" target="_blank" rel="noopener" className="underline">{tr('ConteXtube agent guide')}</a></p></details>}
+    <details className="text-xs text-muted"><summary className="cursor-pointer font-medium">{tr('All lessons')}</summary><div className="mt-2 flex flex-wrap gap-2 max-w-3xl">{LESSONS.map(l=><Link key={l.route} href={'/learn/'+l.route} className="px-2 py-1 bg-white border rounded text-indigo-700">{completed.includes(l.route)?'✓ ':''}{l.level} · {tr(l.title)}</Link>)}</div></details>
    </div>
-   {completed.length===LESSONS.length&&<p className="mt-2 text-sm font-semibold text-emerald-700">Training complete. Exit practice to create your own project.</p>}
+   {completed.length===LESSONS.length&&<p className="mt-2 text-sm font-semibold text-emerald-700">{tr('Training complete. Exit practice to create your own project.')}</p>}
   </div>}
  </section>
 }

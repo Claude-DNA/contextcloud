@@ -155,7 +155,7 @@ export default function Sidebar() {
       {/* Footer */}
       {!practice&&<Link href="/wallet" className="mx-4 my-2 text-xs text-amber-300">Context Tokens · Wallet</Link>}
       <div className="px-3 py-3 border-t border-white/10 space-y-0.5">
-        {!practice?<a href="/learn" className="block px-3 py-2 rounded-lg text-sm font-semibold text-white bg-white/10">Learn by doing</a>:<a href="/workspace/arc-cloud" className="block px-3 py-2 rounded-lg text-sm font-semibold text-white bg-white/10">Exit practice</a>}
+        {!practice?<a href="/learn" className="block px-3 py-2 rounded-lg text-sm font-semibold text-white bg-white/10">{tr("Learn by doing")}</a>:<a href="/workspace/arc-cloud" data-learning-exit className="block px-3 py-2 rounded-lg text-sm font-semibold text-white bg-white/10">{tr("Exit practice")}</a>}
         {!practice&&<>
         <Link
           href="/drafts"

@@ -33,7 +33,7 @@ export default function WorkspaceLayout({ children }: { children: React.ReactNod
                 <Link href={`/auth/signin?callbackUrl=${callback}`} className="px-6 py-2.5 border border-border rounded-lg font-medium">{tr('Sign in')}</Link>
               </div>
               <div className="mt-5 flex flex-wrap justify-center gap-4 text-sm">
-                <a href="/learn" className="text-accent font-semibold hover:underline">Learn by doing · no account needed</a>
+                <a href="/learn" className="text-accent font-semibold hover:underline">{tr("Learn by doing · no account needed")}</a>
                 <Link href="/docs" className="text-accent hover:underline">{tr('Docs')}</Link>
                 <a href="https://contextube.ai" className="text-accent hover:underline">ConteXtube</a>
               </div>
