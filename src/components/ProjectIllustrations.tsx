@@ -1,5 +1,7 @@
 'use client';
 
+import { studioFetch } from '@/lib/learning/client';
+
 import { tr } from '@/i18n/client';
 import { useEffect, useRef, useState } from 'react';
 import { useProject } from '@/context/ProjectContext';
@@ -26,7 +28,7 @@ export default function ProjectIllustrations({ onDone }: { onDone?: () => void }
 
   useEffect(() => {
     if (!open || !activeProjectId) return;
-    fetch(`/api/v1/projects/${activeProjectId}/illustration-style`).then((r) => r.json()).then((d) => {
+    studioFetch(`/api/v1/projects/${activeProjectId}/illustration-style`).then((r) => r.json()).then((d) => {
       setStyle(d.style ?? '');
       setPresets(d.presets ?? []);
     });
@@ -36,13 +38,13 @@ export default function ProjectIllustrations({ onDone }: { onDone?: () => void }
 
   const saveStyle = async (s: string) => {
     setStyle(s);
-    await fetch(`/api/v1/projects/${activeProjectId}/illustration-style`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ style: s }) });
+    await studioFetch(`/api/v1/projects/${activeProjectId}/illustration-style`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ style: s }) });
   };
 
   const suggest = async () => {
     setBusy(tr("Thinking of styles…"));
     setMessage(null);
-    const res = await fetch(`/api/v1/projects/${activeProjectId}/illustration-style`, { method: 'POST' });
+    const res = await studioFetch(`/api/v1/projects/${activeProjectId}/illustration-style`, { method: 'POST' });
     const d = await res.json();
     setBusy(null);
     if (!res.ok) setMessage({ ok: false, text: d.message || d.error || tr("Could not suggest styles") });
@@ -56,7 +58,7 @@ export default function ProjectIllustrations({ onDone }: { onDone?: () => void }
     const queue: Row[] = [];
     let charactersMissing: Row[] = [];
     for (const t of ORDER) {
-      const r = await fetch(`/api/v1/cloud-items?type=${t}&project_id=${activeProjectId}`).then((x) => x.json());
+      const r = await studioFetch(`/api/v1/cloud-items?type=${t}&project_id=${activeProjectId}`).then((x) => x.json());
       const missing = ((r.items ?? []) as Row[]).filter((it) => !it.metadata?.image);
       if (t === 'characters') charactersMissing = missing;
       queue.push(...missing);
@@ -69,7 +71,7 @@ export default function ProjectIllustrations({ onDone }: { onDone?: () => void }
     setProgress({ ...state });
     const run = async (it: Row) => {
       if (stop.current) return;
-      const res = await fetch(`/api/v1/cloud-items/${it.id}/illustrate`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ mode: 'auto' }) });
+      const res = await studioFetch(`/api/v1/cloud-items/${it.id}/illustrate`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ mode: 'auto' }) });
       if (!res.ok) {
         const d = await res.json().catch(() => ({}));
         state.failed.push(`${it.title}: ${d.message || d.error || res.status}`);

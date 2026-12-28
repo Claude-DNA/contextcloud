@@ -1,5 +1,7 @@
 'use client';
 
+import { studioFetch } from '@/lib/learning/client';
+
 import { tr } from '@/i18n/client';
 import { useState } from 'react';
 
@@ -22,7 +24,7 @@ export default function ItemIllustration({ itemId, title, image, onChange, compa
     setBusy(label);
     setError(null);
     try {
-      const res = await fetch(url, { headers: { 'Content-Type': 'application/json' }, ...init });
+      const res = await studioFetch(url, { headers: { 'Content-Type': 'application/json' }, ...init });
       const d = await res.json();
       if (!res.ok) throw new Error(d.message || d.error || 'Something went wrong');
       return d;

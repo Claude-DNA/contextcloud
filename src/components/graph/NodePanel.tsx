@@ -1,5 +1,7 @@
 'use client';
 
+import { studioFetch } from '@/lib/learning/client';
+
 import { tr } from '@/i18n/client';
 import { useCallback, useState, useContext, useMemo, useEffect, useRef } from 'react';
 import { type Node, type Edge } from '@xyflow/react';
@@ -112,7 +114,7 @@ export default function NodePanel({ node, nodes, edges, onClose, onUpdate, onDel
   // Load Ideas Cloud data when an ideasProxy node is selected
   useEffect(() => {
     if (nodeType === 'ideasProxy' && !cloudIdeasLoaded) {
-      fetch('/api/v1/ideas')
+      studioFetch('/api/v1/ideas')
         .then(r => r.json())
         .then(data => { setCloudIdeas(data.ideas || []); setCloudIdeasLoaded(true); })
         .catch(() => setCloudIdeasLoaded(true));
@@ -247,7 +249,7 @@ export default function NodePanel({ node, nodes, edges, onClose, onUpdate, onDel
     }
 
     try {
-      const res = await fetch('/api/v1/suggest', {
+      const res = await studioFetch('/api/v1/suggest', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -621,7 +623,7 @@ export default function NodePanel({ node, nodes, edges, onClose, onUpdate, onDel
                     if (events.length === 0) return;
                     setArcAutoLoading(true);
                     try {
-                      const res = await fetch('/api/v1/arc-weights', {
+                      const res = await studioFetch('/api/v1/arc-weights', {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json' },
                         body: JSON.stringify({
@@ -1059,8 +1061,8 @@ function AiModelPicker({ value, onChange }: { value: string; onChange: (v: strin
     let live = true;
     (async () => {
       try {
-        const settings = await fetch('/api/v1/user/settings').then((r) => r.json());
-        const list = await fetch(`/api/v1/user/models?provider=${settings.provider}`).then((r) => r.json());
+        const settings = await studioFetch('/api/v1/user/settings').then((r) => r.json());
+        const list = await studioFetch(`/api/v1/user/models?provider=${settings.provider}`).then((r) => r.json());
         if (live) setState({ provider: settings.provider, model: settings.model, models: list.models ?? [], error: list.error });
       } catch {
         if (live) setState({ models: [], error: 'Could not load models.' });

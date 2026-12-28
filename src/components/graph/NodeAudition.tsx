@@ -1,5 +1,7 @@
 'use client';
 
+import { studioFetch } from '@/lib/learning/client';
+
 import { tr, trFormula } from '@/i18n/client';
 import { useEffect, useMemo, useState } from 'react';
 import type { Edge, Node } from '@xyflow/react';
@@ -69,7 +71,7 @@ export default function NodeAudition({ node, nodes, edges, formula }: Props) {
     setWho(ctx.card.slice(0, 600));
     if (!ctx.characterId) return;
     let live = true;
-    fetch(`/api/v1/cloud-items/${ctx.characterId}/state-arc`).then((r) => (r.ok ? r.json() : null)).then((d) => {
+    studioFetch(`/api/v1/cloud-items/${ctx.characterId}/state-arc`).then((r) => (r.ok ? r.json() : null)).then((d) => {
       if (live && d?.content) setWho(String(d.content).slice(0, 600));
     }).catch(() => {});
     return () => { live = false; };
@@ -85,7 +87,7 @@ export default function NodeAudition({ node, nodes, edges, formula }: Props) {
     try {
       const member = castFromFormula(formula, { id: node.id, character: ctx.name || 'the character', moment: sceneTitle ? `in "${sceneTitle}"` : 'in this scene', situation: scene, inside: state });
       const context = [ctx.entering && `Coming into the scene: ${stateText(text(ctx.entering))}`, state && `${ctx.kind === 'entering' ? 'As the scene opens' : 'By the end of the scene'}: ${state}`].filter(Boolean).join('\n');
-      const res = await fetch('/api/v1/audition', {
+      const res = await studioFetch('/api/v1/audition', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ name: ctx.name, who, scene, context, cast: [{ state: member, weight: 100 }], shows: 'auto', intensity: null, turns: history }),
       });
@@ -100,7 +102,7 @@ export default function NodeAudition({ node, nodes, edges, formula }: Props) {
   const saveToCloud = async () => {
     if (!formula || !ctx.characterId || !sceneTitle) return;
     setBusy('cloud'); setNote(null);
-    const res = await fetch(`/api/v1/cloud-items/${ctx.characterId}/state-arc`, {
+    const res = await studioFetch(`/api/v1/cloud-items/${ctx.characterId}/state-arc`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ beat: sceneTitle, state, formula: fromFormula(formula), audition: lastTake.slice(0, 600) }),
     }).catch(() => null);
@@ -113,7 +115,7 @@ export default function NodeAudition({ node, nodes, edges, formula }: Props) {
     if (!formula) return;
     setBusy('library'); setNote(null);
     const s = castFromFormula(formula, { id: node.id, character: ctx.name || 'My character', moment: sceneTitle ? `in "${sceneTitle}"` : 'in a scene of mine', work: 'my story', situation: scene.slice(0, 600), inside: state, outside: lastTake.slice(0, 600) });
-    const res = await fetch('/api/v1/states', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ states: [{ state: s, library: true, submit: false }] }) }).catch(() => null);
+    const res = await studioFetch('/api/v1/states', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ states: [{ state: s, library: true, submit: false }] }) }).catch(() => null);
     setBusy(null);
     setNote(res?.ok ? { ok: true, text: tr("Added to My Library. It is there in Audition and in every state node.") } : { ok: false, text: tr("The state could not be saved.") });
   };

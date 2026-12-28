@@ -1,3 +1,4 @@
+import { studioFetch, practiceKey } from '@/lib/learning/client';
 export interface NodeTypeConfig {
   type: string;
   label: string;
@@ -212,7 +213,7 @@ const LIBRARY_KEY = 'contextube_state_library';
 export function loadStateLibrary(): StateFormula[] {
   if (typeof window === 'undefined') return [];
   try {
-    const raw = localStorage.getItem(LIBRARY_KEY);
+    const raw = localStorage.getItem(practiceKey(LIBRARY_KEY));
     return raw ? JSON.parse(raw) : [];
   } catch { return []; }
 }
@@ -220,13 +221,13 @@ export function loadStateLibrary(): StateFormula[] {
 export function saveToStateLibrary(formula: StateFormula): StateFormula[] {
   const lib = loadStateLibrary().filter(f => f.id !== formula.id);
   const updated = [formula, ...lib];
-  localStorage.setItem(LIBRARY_KEY, JSON.stringify(updated));
+  localStorage.setItem(practiceKey(LIBRARY_KEY), JSON.stringify(updated));
   return updated;
 }
 
 export function deleteFromStateLibrary(id: string): StateFormula[] {
   const updated = loadStateLibrary().filter(f => f.id !== id);
-  localStorage.setItem(LIBRARY_KEY, JSON.stringify(updated));
+  localStorage.setItem(practiceKey(LIBRARY_KEY), JSON.stringify(updated));
   return updated;
 }
 
@@ -237,13 +238,13 @@ export function deleteFromStateLibrary(id: string): StateFormula[] {
 export async function syncStateLibrary(): Promise<StateFormula[]> {
   const local = loadStateLibrary();
   try {
-    const res = await fetch('/api/v1/user/state-library');
+    const res = await studioFetch('/api/v1/user/state-library');
     if (!res.ok) return local;
     const server = ((await res.json()).formulas ?? []) as StateFormula[];
     const extra = local.filter((f) => !server.some((s) => s.id === f.id));
     const all = [...server, ...extra];
     if (extra.length) await pushStateLibrary(all);
-    localStorage.setItem(LIBRARY_KEY, JSON.stringify(all));
+    localStorage.setItem(practiceKey(LIBRARY_KEY), JSON.stringify(all));
     return all;
   } catch {
     return local;
@@ -252,7 +253,7 @@ export async function syncStateLibrary(): Promise<StateFormula[]> {
 
 export async function pushStateLibrary(formulas: StateFormula[]): Promise<void> {
   try {
-    await fetch('/api/v1/user/state-library', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ formulas }) });
+    await studioFetch('/api/v1/user/state-library', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ formulas }) });
   } catch {
     // The browser copy stays; the next sync sends it up.
   }

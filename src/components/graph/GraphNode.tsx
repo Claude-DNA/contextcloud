@@ -1,5 +1,7 @@
 'use client';
 
+import { studioFetch } from '@/lib/learning/client';
+
 import { tr, trFormula } from '@/i18n/client';
 import React, { memo, useCallback, useContext, Fragment, useState, useEffect } from 'react';
 import Link from 'next/link';
@@ -609,7 +611,7 @@ function IdeasProxyNode({ id, data, selected }: { id: string; data: GraphNodeDat
   })();
 
   useEffect(() => {
-    fetch('/api/v1/ideas')
+    studioFetch('/api/v1/ideas')
       .then(r => r.json())
       .then(d => setAllIdeas(d.ideas || []))
       .catch(() => setAllIdeas([]))
@@ -734,7 +736,7 @@ function CharactersProxyNode({ id, data, selected }: { id: string; data: GraphNo
   })();
 
   useEffect(() => {
-    fetch('/api/v1/cloud-items?type=characters')
+    studioFetch('/api/v1/cloud-items?type=characters')
       .then(r => r.json())
       .then(d => setAllChars(d.items || []))
       .catch(() => setAllChars([]))

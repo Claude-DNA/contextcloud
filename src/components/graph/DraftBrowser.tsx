@@ -1,5 +1,7 @@
 'use client';
 
+import { studioFetch } from '@/lib/learning/client';
+
 import { tr } from '@/i18n/client';
 import { useState, useEffect } from 'react';
 import { type Node, type Edge } from '@xyflow/react';
@@ -110,7 +112,7 @@ export default function DraftBrowser({ onLoad, onClose }: DraftBrowserProps) {
   const [loadingId, setLoadingId] = useState<string | null>(null);
 
   useEffect(() => {
-    fetch('/api/v1/drafts')
+    studioFetch('/api/v1/drafts')
       .then(r => r.json())
       .then(d => setDrafts(d.drafts || []))
       .catch(console.error)
@@ -120,7 +122,7 @@ export default function DraftBrowser({ onLoad, onClose }: DraftBrowserProps) {
   const handleLoad = async (draft: Draft) => {
     setLoadingId(draft.id);
     try {
-      const res = await fetch(`/api/v1/drafts/${draft.id}`);
+      const res = await studioFetch(`/api/v1/drafts/${draft.id}`);
       const data = await res.json();
       const full = data.draft;
 

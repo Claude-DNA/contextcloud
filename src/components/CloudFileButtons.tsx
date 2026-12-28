@@ -1,8 +1,11 @@
 'use client';
 
+import { studioFetch } from '@/lib/learning/client';
+
 import { tr } from '@/i18n/client';
 import { useRef, useState } from 'react';
 import { useProject } from '@/context/ProjectContext';
+import { load } from '@/lib/learning/data';
 import { MAX_CLOUD_FILE_BYTES } from '@/lib/cloud-file';
 
 /**
@@ -10,7 +13,7 @@ import { MAX_CLOUD_FILE_BYTES } from '@/lib/cloud-file';
  * "Open cloud file" makes a new project from such a file. No AI is used either way.
  */
 export default function CloudFileButtons() {
-  const { activeProjectId, setActiveProjectId, refreshProjects } = useProject();
+  const { activeProjectId, setActiveProjectId, refreshProjects, practice } = useProject();
   const input = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
@@ -20,7 +23,7 @@ export default function CloudFileButtons() {
     setMessage(null);
     try {
       if (file.size > MAX_CLOUD_FILE_BYTES) throw new Error('This file is larger than 8 MB, so it is not a cloud file.');
-      const res = await fetch('/api/v1/import/cloud-file', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: await file.text() });
+      const res = await studioFetch('/api/v1/import/cloud-file', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: await file.text() });
       const d = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(d.error || 'The file could not be opened.');
       await refreshProjects();
@@ -34,13 +37,14 @@ export default function CloudFileButtons() {
     }
   };
 
+  const practiceExport=()=>{const kind:Record<string,string>={arc:"plot",characters:"characters",scenes:"stage",world:"universe",ideas:"ideas",references:"references"};const file={format:"context-cloud",version:1,exported_at:new Date().toISOString(),generator:"ContextCloud Studio Learning",cloud:{title:"The Three Little Pigs — Practice",description:"Original tutorial retelling",rights:"own",language:"en",source_author:"Traditional"},elements:load().items.map(i=>({kind:kind[i.cloud_type],title:i.title,text:i.content,metadata:Object.fromEntries(Object.entries(i.metadata).filter(([k])=>k!=="image"))}))};const url=URL.createObjectURL(new Blob([JSON.stringify(file,null,2)],{type:"application/json"}));const a=document.createElement("a");a.href=url;a.download="three-little-pigs.cloud.json";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)};
   const button = 'px-4 py-2 rounded-lg text-sm font-medium border border-border text-foreground hover:bg-gray-50 transition-colors disabled:opacity-50 whitespace-nowrap';
   return (
     <div className="relative flex items-center gap-3">
-      {activeProjectId && (
+      {practice ? <button className={button} onClick={practiceExport}>{tr("Save cloud file")}</button> : activeProjectId && (
         <a href={`/api/v1/projects/${activeProjectId}/cloud-file`} className={button}>{tr("Save cloud file")}</a>
       )}
-      <button type="button" className={button} disabled={busy} onClick={() => input.current?.click()}>
+      <button type="button" className={button} disabled={busy || practice} title={practice?"Practice uses its own sample project":undefined} onClick={() => input.current?.click()}>
         {busy ? tr("Opening…") : tr("Open cloud file")}
       </button>
       <input ref={input} type="file" accept=".json,application/json" className="sr-only" aria-label={tr("Cloud file to open")}

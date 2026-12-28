@@ -1,5 +1,7 @@
 'use client';
 
+import { studioFetch, practiceKey } from '@/lib/learning/client';
+
 import { tr, trFormula } from '@/i18n/client';
 import { useEffect, useState } from 'react';
 import { useProject } from '@/context/ProjectContext';
@@ -44,8 +46,8 @@ export default function KeepState({ formula, name, scene, context, take, onSaved
     let live = true;
     setScenes(null); setCharacters(null); setSceneId(''); setCharacterId('');
     Promise.all([
-      fetch(`/api/v1/arc-scenes?project_id=${projectId}`).then((r) => (r.ok ? r.json() : { scenes: [] })).catch(() => ({ scenes: [] })),
-      fetch(`/api/v1/cloud-items?type=characters&project_id=${projectId}`).then((r) => (r.ok ? r.json() : { items: [] })).catch(() => ({ items: [] })),
+      studioFetch(`/api/v1/arc-scenes?project_id=${projectId}`).then((r) => (r.ok ? r.json() : { scenes: [] })).catch(() => ({ scenes: [] })),
+      studioFetch(`/api/v1/cloud-items?type=characters&project_id=${projectId}`).then((r) => (r.ok ? r.json() : { items: [] })).catch(() => ({ items: [] })),
     ]).then(([s, c]) => {
       if (!live) return;
       const sc = (s.scenes ?? []) as Scene[];
@@ -61,7 +63,7 @@ export default function KeepState({ formula, name, scene, context, take, onSaved
     e.preventDefault();
     setBusy(true); setNote(null);
     const s = castFromFormula(formula, { id: 'x', character: name.trim() || 'My character', moment: moment.trim(), work: work.trim() || 'my story', situation: scene, inside: context, outside: take });
-    const res = await fetch('/api/v1/states', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ states: [{ state: s, library: true, submit: false }] }) }).catch(() => null);
+    const res = await studioFetch('/api/v1/states', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ states: [{ state: s, library: true, submit: false }] }) }).catch(() => null);
     const d = await res?.json().catch(() => ({}));
     setBusy(false);
     if (!res?.ok || !d?.saved?.length) { setNote({ ok: false, text: d?.error || tr("The state could not be saved.") }); return; }
@@ -75,7 +77,7 @@ export default function KeepState({ formula, name, scene, context, take, onSaved
     const ch = characters?.find((x) => x.id === characterId);
     if (!sc || !ch) return;
     setBusy(true); setNote(null);
-    const res = await fetch(`/api/v1/cloud-items/${ch.id}/state-arc`, {
+    const res = await studioFetch(`/api/v1/cloud-items/${ch.id}/state-arc`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ beat: sc.title, state: context.trim() || describeFormula({ ...formula, name: '' }, tr, trFormula).split('\n').slice(1, 4).join(' ').slice(0, 400), formula: fromFormula(formula), audition: take.slice(0, 600) }),
     }).catch(() => null);
@@ -85,9 +87,9 @@ export default function KeepState({ formula, name, scene, context, take, onSaved
     // The graph kept in this browser shows it at once on the scene's state node, if that node is there.
     try {
       const key = `contextcloud_graph:${projectId}`;
-      const g = JSON.parse(localStorage.getItem(key) || 'null') as { nodes?: { id: string; data: Record<string, unknown> }[] } | null;
+      const g = JSON.parse(localStorage.getItem(practiceKey(key)) || 'null') as { nodes?: { id: string; data: Record<string, unknown> }[] } | null;
       const n = g?.nodes?.find((x) => x.id === `stateout_${ch.id}_${sc.id}`);
-      if (g && n) { n.data.stateFormula = formula; n.data.stateColor = formula.color; localStorage.setItem(key, JSON.stringify(g)); }
+      if (g && n) { n.data.stateFormula = formula; n.data.stateColor = formula.color; localStorage.setItem(practiceKey(key), JSON.stringify(g)); }
     } catch { /* the cloud has it either way */ }
     setNote({ ok: true, text: tr("Pinned to {title} in “{title2}”, saved in the Characters cloud. The Visual Editor shows it on that scene's state node, and building the graph again keeps it.", { title: ch.title, title2: sc.title }) });
   };

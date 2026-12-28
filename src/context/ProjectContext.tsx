@@ -2,6 +2,8 @@
 
 import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
 import { useSession } from 'next-auth/react';
+import { PROJECT, PRACTICE_ID, load } from '@/lib/learning/data';
+import { inPractice } from '@/lib/learning/client';
 
 interface Project {
   id: string;
@@ -15,6 +17,7 @@ interface Project {
 }
 
 interface ProjectContextValue {
+  practice?: boolean;
   activeProjectId: string | null;
   /** True once the saved selection has been read. Pages that load per-project data wait for it,
    *  so they don't first load "no project" and race the real request. */
@@ -64,7 +67,7 @@ export function ProjectProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const refreshProjects = useCallback(async () => {
-    if (!owner) return;
+    if (!owner || inPractice()) return;
     const sequence = ++refreshSequence.current;
     try {
       const res = await fetch('/api/v1/projects');
@@ -97,4 +100,10 @@ export function ProjectProvider({ children }: { children: React.ReactNode }) {
 
 export function useProject() {
   return useContext(ProjectContext);
+}
+
+export function PracticeProjectProvider({children}:{children:React.ReactNode}) {
+ const [project,setProject]=useState(PROJECT);
+ useEffect(()=>{const refresh=()=>setProject({...PROJECT,item_count:load().items.length});refresh();window.addEventListener('cc-learning-update',refresh);return()=>window.removeEventListener('cc-learning-update',refresh)},[]);
+ return <ProjectContext.Provider value={{practice:true,activeProjectId:PRACTICE_ID,projectReady:true,projects:[project],setActiveProjectId:()=>{},refreshProjects:async()=>{setProject({...PROJECT,item_count:load().items.length})}}}>{children}</ProjectContext.Provider>
 }

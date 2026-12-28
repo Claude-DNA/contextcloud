@@ -1,5 +1,7 @@
 'use client';
 
+import { studioFetch } from '@/lib/learning/client';
+
 import { tr } from '@/i18n/client';
 import React, { useState, useEffect, useCallback } from 'react';
 
@@ -31,7 +33,7 @@ export default function AlternativesModal({ plot, onClose, onActiveChange }: Alt
 
   const fetchAlternatives = useCallback(async () => {
     try {
-      const res = await fetch(`/api/v1/plots/${plotId}/alternatives`);
+      const res = await studioFetch(`/api/v1/plots/${plotId}/alternatives`);
       const data = await res.json();
       setAlternatives(data.alternatives || []);
       setActiveId(data.active_alternative_id || null);
@@ -65,7 +67,7 @@ export default function AlternativesModal({ plot, onClose, onActiveChange }: Alt
     if (!newName.trim()) return;
     setAdding(true);
     try {
-      const res = await fetch(`/api/v1/plots/${plotId}/alternatives`, {
+      const res = await studioFetch(`/api/v1/plots/${plotId}/alternatives`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ name: newName, content: newContent }),
@@ -84,7 +86,7 @@ export default function AlternativesModal({ plot, onClose, onActiveChange }: Alt
 
   const handleSetActive = async (altId: string | null) => {
     try {
-      await fetch(`/api/v1/plots/${plotId}`, {
+      await studioFetch(`/api/v1/plots/${plotId}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ active_alternative_id: altId }),
@@ -105,7 +107,7 @@ export default function AlternativesModal({ plot, onClose, onActiveChange }: Alt
     if (!editingAlt) return;
     setSavingEdit(true);
     try {
-      const res = await fetch(`/api/v1/plots/${plotId}/alternatives`, {
+      const res = await studioFetch(`/api/v1/plots/${plotId}/alternatives`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ id: editingAlt.id, content: editContent }),

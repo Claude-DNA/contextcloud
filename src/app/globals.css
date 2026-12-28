@@ -69,3 +69,5 @@ body {
     padding-left: 3.5rem;
   }
 }
+
+.learning-highlight { outline: 3px solid #f0a13c !important; outline-offset: 4px; box-shadow: 0 0 0 5px #ffdf9e60 !important; }

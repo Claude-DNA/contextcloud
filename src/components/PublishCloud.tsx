@@ -1,5 +1,7 @@
 'use client';
 
+import { studioFetch } from '@/lib/learning/client';
+
 import { tr } from '@/i18n/client';
 import { useState } from 'react';
 import { useProject } from '@/context/ProjectContext';
@@ -11,7 +13,7 @@ const TUBE = 'https://contextube.ai';
  * browse it and AIs take it in with Copy for AI. Publishing again updates the same page.
  */
 export default function PublishCloud() {
-  const { activeProjectId, projects, refreshProjects } = useProject();
+  const { activeProjectId, projects, refreshProjects, practice } = useProject();
   const project = projects.find((p) => p.id === activeProjectId);
   const [open, setOpen] = useState(false);
   const [title, setTitle] = useState('');
@@ -34,7 +36,7 @@ export default function PublishCloud() {
     setBusy(true);
     setResult(null);
     try {
-      const res = await fetch('/api/v1/publish-cloud', {
+      const res = await studioFetch('/api/v1/publish-cloud', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ project_id: project.id, title: title.trim(), description: description.trim(), genre: genre.trim() || undefined }),
@@ -56,7 +58,7 @@ export default function PublishCloud() {
         {published && !open && (
           <a href={published} target="_blank" rel="noopener noreferrer" className="text-sm text-accent hover:underline whitespace-nowrap">{tr("View on ConteXtube")}</a>
         )}
-        <button type="button" onClick={open ? () => setOpen(false) : start}
+        <button type="button" disabled={practice} title={practice?"Practice mode does not publish":undefined} onClick={open ? () => setOpen(false) : start}
           className="px-4 py-2 rounded-lg text-sm font-medium border border-border text-foreground hover:bg-gray-50 transition-colors"
           aria-expanded={open}>
           {published ? tr("Publish cloud again") : tr("Publish cloud")}
