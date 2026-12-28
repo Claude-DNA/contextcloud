@@ -130,3 +130,29 @@ describe('practice step back',()=>{
     expect((await list()).alternatives).toHaveLength(0);
   });
 });
+
+describe('practice baseline',()=>{
+  beforeEach(()=>resetPractice());
+  it('preserves the seed baseline independently of history and branches',async()=>{
+    const path='/api/v1/cloud-items/learn-breath';
+    const list=async()=>await(await request(path+'/alternatives')).json();
+    const base=(await list()).baseline;
+    expect(base).toMatchObject({is_current:true,origin:'initial'});
+    for(let i=1;i<=12;i++)await request(path,'PATCH',{content:'Change '+i,retain_previous:i===3,alternative_label:'Branch'});
+    expect((await list()).baseline).toEqual({...base,is_current:false});
+    const alt=(await list()).alternatives[0];
+    expect(alt.label).toBe('Branch');
+    expect((await request(path+'/alternatives','POST',{alternative_id:alt.id})).ok).toBe(true);
+    expect((await list()).alternatives.find((a:any)=>a.id===alt.id).is_current).toBe(true);
+    expect((await request(path+'/alternatives','POST',{action:'baseline'})).ok).toBe(true);
+    expect((await list()).baseline).toEqual(base);
+    expect((await list()).alternatives.some((a:any)=>a.id===alt.id)).toBe(true);
+  });
+  it('captures the initial custom card with no need to create a named alternative first',async()=>{
+    const created=await(await request('/api/v1/cloud-items','POST',{cloud_type:'world',title:'Custom',content:'Original'})).json();
+    const path='/api/v1/cloud-items/'+created.item.id;
+    await request(path,'PATCH',{content:'Changed'});
+    const data=await(await request(path+'/alternatives')).json();
+    expect(data.baseline).toMatchObject({title:'Custom',content:'Original',origin:'initial',is_current:false});
+  });
+});

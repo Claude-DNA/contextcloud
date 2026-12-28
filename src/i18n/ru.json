@@ -1825,5 +1825,18 @@
  "Could not undo the last edit.": "Не удалось отменить последнее изменение.",
  "Delete this named alternative? The current card and undo history will not change.": "Удалить этот вариант? Текущая карточка и история изменений не изменятся.",
  "Could not delete alternative.": "Не удалось удалить вариант.",
- "Delete alternative": "Удалить вариант"
+ "Delete alternative": "Удалить вариант",
+ "View baseline and alternatives": "Посмотреть исходную версию и варианты",
+ "Hide baseline and alternatives": "Скрыть исходную версию и варианты",
+ "Baseline": "Исходная версия",
+ "Current": "Текущая версия",
+ "Original saved version": "Первоначальная сохранённая версия",
+ "Earliest available saved version": "Самая ранняя доступная сохранённая версия",
+ "Baseline captured from the existing card": "Исходная версия зафиксирована из существующей карточки",
+ "The baseline is the fixed reference. Only the current saved version enters published context; alternatives remain private.": "Исходная версия служит точкой отсчёта. В публикуемый контекст входит только текущая версия; остальные варианты остаются личными.",
+ "Make baseline current": "Сделать исходную версию текущей",
+ "Current working version": "Текущая рабочая версия",
+ "Matches current": "Совпадает с текущей",
+ "Make the baseline current? Your current saved card will be preserved and unsaved edits will be discarded.": "Сделать исходную версию текущей? Текущая сохранённая карточка будет сохранена, а несохранённые правки отменены.",
+ "Could not activate baseline.": "Не удалось выбрать исходную версию."
 }

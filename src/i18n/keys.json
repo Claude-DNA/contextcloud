@@ -1508,5 +1508,18 @@
  "Could not undo the last edit.",
  "Delete this named alternative? The current card and undo history will not change.",
  "Could not delete alternative.",
- "Delete alternative"
+ "Delete alternative",
+ "View baseline and alternatives",
+ "Hide baseline and alternatives",
+ "Baseline",
+ "Current",
+ "Original saved version",
+ "Earliest available saved version",
+ "Baseline captured from the existing card",
+ "The baseline is the fixed reference. Only the current saved version enters published context; alternatives remain private.",
+ "Make baseline current",
+ "Current working version",
+ "Matches current",
+ "Make the baseline current? Your current saved card will be preserved and unsaved edits will be discarded.",
+ "Could not activate baseline."
 ]

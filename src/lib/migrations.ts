@@ -2,7 +2,7 @@ import { walletSchema } from './wallet/schema';
 import { query, isDbAvailable } from '@/lib/db';
 
 /** Bump when runMigrations() gains new statements, so every instance applies them once. */
-const SCHEMA_VERSION = 13;
+const SCHEMA_VERSION = 14;
 
 /**
  * Runs the migrations once per schema version. Called at server start (src/instrumentation.ts),
@@ -481,6 +481,54 @@ export async function runMigrations(): Promise<boolean> {
       CREATE OR REPLACE TRIGGER studio_card_history
       BEFORE UPDATE OF title,content,tags,metadata,final_state_manual,final_state_generated ON cloud_items
       FOR EACH ROW EXECUTE FUNCTION studio_capture_card_history()
+    `);
+
+    // v14: immutable baseline of each card. New cards capture their creation state.
+    // Existing cards use the earliest surviving named alternative or undo snapshot, or
+    // their current saved state if no earlier version is available. Never invent lost history.
+    await query(`
+      CREATE TABLE IF NOT EXISTS cloud_item_baselines (
+        cloud_item_id UUID PRIMARY KEY REFERENCES cloud_items(id) ON DELETE CASCADE,
+        title TEXT NOT NULL,
+        content TEXT NOT NULL,
+        tags TEXT[] NOT NULL,
+        metadata JSONB NOT NULL,
+        saved_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        origin TEXT NOT NULL CHECK (origin IN ('initial','recovered','existing'))
+      )
+    `);
+    await query(`
+      CREATE OR REPLACE FUNCTION studio_capture_card_baseline() RETURNS trigger LANGUAGE plpgsql AS $$
+      BEGIN
+        INSERT INTO cloud_item_baselines (cloud_item_id,title,content,tags,metadata,saved_at,origin)
+        VALUES (NEW.id,NEW.title,NEW.content,NEW.tags,NEW.metadata,COALESCE(NEW.created_at,NOW()),'initial')
+        ON CONFLICT (cloud_item_id) DO NOTHING;
+        RETURN NEW;
+      END;
+      $$
+    `);
+    await query(`
+      CREATE OR REPLACE TRIGGER studio_card_baseline AFTER INSERT ON cloud_items
+      FOR EACH ROW EXECUTE FUNCTION studio_capture_card_baseline()
+    `);
+    await query(`
+      INSERT INTO cloud_item_baselines (cloud_item_id,title,content,tags,metadata,saved_at,origin)
+      SELECT c.id, COALESCE(v.title,c.title), COALESCE(v.content,c.content),
+        COALESCE(v.tags,c.tags), COALESCE(v.metadata,c.metadata),
+        COALESCE(v.saved_at,c.updated_at,c.created_at,NOW()),
+        CASE WHEN v.saved_at IS NOT NULL THEN 'recovered' ELSE 'existing' END
+      FROM cloud_items c
+      LEFT JOIN LATERAL (
+        SELECT title,content,tags,metadata,saved_at FROM (
+          SELECT a.title,a.content,a.tags,a.metadata,COALESCE(a.original_updated_at,a.saved_at) AS saved_at
+          FROM cloud_item_alternatives a WHERE a.cloud_item_id=c.id
+          UNION ALL
+          SELECT h.title,h.content,h.tags,h.metadata,h.saved_at
+          FROM cloud_item_history h WHERE h.cloud_item_id=c.id
+        ) versions ORDER BY saved_at ASC LIMIT 1
+      ) v ON true
+      WHERE NOT EXISTS (SELECT 1 FROM cloud_item_baselines b WHERE b.cloud_item_id=c.id)
+      ON CONFLICT (cloud_item_id) DO NOTHING
     `);
 
     // v10: Character State Engine settings per project (seed, moral weights, story temperature, flag budget).

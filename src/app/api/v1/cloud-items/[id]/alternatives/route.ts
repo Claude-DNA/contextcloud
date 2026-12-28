@@ -14,12 +14,19 @@ export async function GET(req: NextRequest, { params }: Params) {
   const { id } = await params;
   if (!isUuid(id)) return NextResponse.json({ error: 'Not found' }, { status: 404 });
   const res = await query(
-    `SELECT ci.id, COALESCE(jsonb_agg(to_jsonb(a) - 'cloud_item_id' ORDER BY a.saved_at DESC, a.id) FILTER (WHERE a.id IS NOT NULL),'[]'::jsonb) AS alternatives, (SELECT count(*)::int FROM cloud_item_history h WHERE h.cloud_item_id=ci.id) AS history_count
-     FROM cloud_items ci LEFT JOIN cloud_item_alternatives a ON a.cloud_item_id=ci.id
-     WHERE ci.id=$1 AND ci.user_id=$2 GROUP BY ci.id`, [id,owner],
+    `SELECT ci.id, ci.title AS current_title,
+       (SELECT COALESCE(jsonb_agg((to_jsonb(a)-'cloud_item_id') || jsonb_build_object('is_current',
+         ROW(a.title,a.content,a.tags,a.metadata) IS NOT DISTINCT FROM ROW(ci.title,ci.content,ci.tags,ci.metadata))
+         ORDER BY a.saved_at DESC,a.id),'[]'::jsonb)
+        FROM cloud_item_alternatives a WHERE a.cloud_item_id=ci.id) AS alternatives,
+       (SELECT (to_jsonb(b)-'cloud_item_id') || jsonb_build_object('is_current',
+         ROW(b.title,b.content,b.tags,b.metadata) IS NOT DISTINCT FROM ROW(ci.title,ci.content,ci.tags,ci.metadata))
+        FROM cloud_item_baselines b WHERE b.cloud_item_id=ci.id) AS baseline,
+       (SELECT count(*)::int FROM cloud_item_history h WHERE h.cloud_item_id=ci.id) AS history_count
+     FROM cloud_items ci WHERE ci.id=$1 AND ci.user_id=$2`, [id,owner],
   );
   if (!res.rows.length) return NextResponse.json({ error: 'Not found' }, { status: 404 });
-  return NextResponse.json({ alternatives: res.rows[0].alternatives, history_count: res.rows[0].history_count });
+  return NextResponse.json({ alternatives: res.rows[0].alternatives, baseline: res.rows[0].baseline, current_title: res.rows[0].current_title, history_count: res.rows[0].history_count });
 }
 
 export async function POST(req: NextRequest, { params }: Params) {
@@ -35,6 +42,12 @@ export async function POST(req: NextRequest, { params }: Params) {
     if (result.kind === 'missing') return NextResponse.json({error:'Not found'}, {status:404});
     if (result.kind === 'empty') return NextResponse.json({error:'No history'}, {status:409});
     return NextResponse.json({item:result.item});
+  }
+  if (action === 'baseline') {
+    if (!isUuid(id)) return NextResponse.json({error:'Not found'}, {status:404});
+    const item = await activateAlternative(id,owner,null);
+    if (!item) return NextResponse.json({error:'Not found'}, {status:404});
+    return NextResponse.json({item});
   }
   if (!isUuid(id) || typeof alternative_id !== 'string' || !isUuid(alternative_id)) return NextResponse.json({ error: 'Not found' }, { status: 404 });
   const item = await activateAlternative(id,owner,alternative_id);

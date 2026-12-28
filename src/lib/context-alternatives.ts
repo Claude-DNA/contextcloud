@@ -14,6 +14,10 @@ export type CardAlternative = {
   metadata: Record<string, unknown>;
   saved_at: string;
   original_updated_at: string | null;
+  is_current?: boolean;
+};
+export type CardBaseline = Pick<CardAlternative,'title'|'content'|'tags'|'metadata'|'saved_at'> & {
+  origin: 'initial'|'recovered'|'existing'; is_current: boolean;
 };
 export type AlternativeChoice = { retain_previous?: boolean; alternative_label?: string };
 export function alternativeLabel(value: unknown): string {
@@ -64,19 +68,23 @@ export async function updateRetainingPrevious(
 
 /** Switch the canonical card to the selected alternative, retaining the replaced one.
  * Named alternatives are pinned copies; activating one never consumes it. */
-export async function activateAlternative(id: string, owner: string, alternativeId: string) {
+export async function activateAlternative(id: string, owner: string, alternativeId: string | null) {
   const client = await getClient();
   try {
     await client.query('BEGIN');
     const before = await lockCard(client,id,owner);
     if (!before) { await client.query('ROLLBACK'); return null; }
-    const alt = (await client.query<CardAlternative>(
-      `SELECT ${ALT_FIELDS} FROM cloud_item_alternatives WHERE id=$1 AND cloud_item_id=$2`,
-      [alternativeId,id],
-    )).rows[0];
+    const alt = alternativeId === null
+      ? (await client.query<CardBaseline>('SELECT title,content,tags,metadata,saved_at,origin FROM cloud_item_baselines WHERE cloud_item_id=$1',[id])).rows[0]
+      : (await client.query<CardAlternative>(
+        `SELECT ${ALT_FIELDS} FROM cloud_item_alternatives WHERE id=$1 AND cloud_item_id=$2`,
+        [alternativeId,id],
+      )).rows[0];
     if (!alt) { await client.query('ROLLBACK'); return null; }
     const existing = await client.query(
       `SELECT id FROM cloud_item_alternatives WHERE cloud_item_id=$1
+       AND (title,content,tags,metadata) IS NOT DISTINCT FROM ($2::text,$3::text,$4::text[],$5::jsonb)
+       UNION ALL SELECT cloud_item_id FROM cloud_item_baselines WHERE cloud_item_id=$1
        AND (title,content,tags,metadata) IS NOT DISTINCT FROM ($2::text,$3::text,$4::text[],$5::jsonb) LIMIT 1`,
       [before.id,before.title,before.content,before.tags,JSON.stringify(before.metadata)],
     );

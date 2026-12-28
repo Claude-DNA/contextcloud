@@ -5,7 +5,7 @@ import { formatFormula } from '@/lib/state-formula';
 import { arcFormula, toFormula, upsertArc, type ArcEntry } from '@/lib/state-arc';
 import { rowToIdea, titleFrom } from '@/lib/ideas-adapter';
 import type { FlowChunk } from '@/lib/flow';
-import type { CardAlternative } from '@/lib/context-alternatives';
+import type { CardAlternative, CardBaseline } from '@/lib/context-alternatives';
 
 export function practiceLocale():Locale {
  const lang=typeof document!=='undefined'?document.documentElement.lang:'';
@@ -59,7 +59,7 @@ export const SAMPLE_FLOW:FlowChunk[]=[
  {id:'learn-l4',layer:4,type:'idea',text:'The story moves beyond individual prudence: the third pig’s shelter becomes a shared refuge.'},
  {id:'learn-l5',layer:5,type:'meta',text:'Original short retelling of the traditional folk tale, prepared for the learning project.'}
 ];
-interface Store { alternatives?:Record<string,CardAlternative[]>; history?:Record<string,CardAlternative[]>; items:PracticeItem[]; attached:Record<string,string[]>; drafts:Record<string,any>; mine:any[]; style:string; milestones:string[] }
+interface Store { baselines?:Record<string,CardBaseline>; alternatives?:Record<string,CardAlternative[]>; history?:Record<string,CardAlternative[]>; items:PracticeItem[]; attached:Record<string,string[]>; drafts:Record<string,any>; mine:any[]; style:string; milestones:string[] }
 function localizedItems(locale:Locale){return INITIAL.map(i=>({...structuredClone(i),title:practiceText(i.title,locale),content:practiceText(i.content,locale),metadata:{...i.metadata,...(i.metadata.act?{act:practiceText(i.metadata.act,locale)}:{}),...(i.metadata.initial_state?{initial_state:practiceText(i.metadata.initial_state,locale)}:{})}}))}
 function sampleStates(locale:Locale=practiceLocale()){return SAMPLE_STATES.map(v=>({...v,character:practiceText(v.character,locale),moment:practiceText(v.moment,locale),work:practiceText(v.work,locale),situation:practiceText(v.situation,locale),inside:practiceText(v.inside,locale),outside:practiceText(v.outside,locale)}))}
 function sampleFlow(locale:Locale=practiceLocale()){return SAMPLE_FLOW.map(v=>({...structuredClone(v),text:practiceText(v.text,locale),...(v.extract?{extract:practiceText(v.extract,locale)}:{}),...(v.source_quote?{source_quote:practiceText(v.source_quote,locale)}:{}),...(v.links?{links:v.links.map(t=>practiceText(t,locale))}:{})}))}
@@ -70,18 +70,26 @@ const memory:Partial<Record<Locale,Store>>={};
 export function load():Store {
  const locale=practiceLocale(),key=practiceStoragePrefix(locale)+'project:v1';
  if(!memory[locale]){try{const s=JSON.parse(localStorage.getItem(key)||'null');if(s&&Array.isArray(s.items)&&s.drafts&&s.attached&&Array.isArray(s.milestones))memory[locale]=s}catch{}}
- return memory[locale]??=fresh(locale);
+ const s=memory[locale]??=fresh(locale); for(const i of s.items)baselineOf(s,i);return s;
 }
 export function save(s:Store){
- const locale=practiceLocale();memory[locale]=s;
+ const locale=practiceLocale();for(const i of s.items)baselineOf(s,i);memory[locale]=s;
  try{localStorage.setItem(practiceStoragePrefix(locale)+'project:v1',JSON.stringify(s))}catch{}
  if(typeof window!=='undefined')window.dispatchEvent(new Event('cc-learning-update'));
 }
 export function resetPractice(){const locale=practiceLocale(),prefix=practiceStoragePrefix(locale);const s=fresh(locale);try{for(let i=localStorage.length-1;i>=0;i--){const k=localStorage.key(i);if(k?.startsWith(prefix))localStorage.removeItem(k)}}catch{}save(s)}
 const snapshot=(i:PracticeItem,label?:unknown):CardAlternative=>({id:'learn-'+crypto.randomUUID(),label:typeof label==='string'&&label.trim()?label.trim().slice(0,200):i.title,title:i.title,content:i.content,tags:structuredClone(i.tags),metadata:structuredClone(i.metadata),saved_at:new Date().toISOString(),original_updated_at:i.updated_at});
-const cardData=(i:PracticeItem|CardAlternative)=>JSON.stringify([i.title,i.content,i.tags,i.metadata]);
+const cardData=(i:PracticeItem|CardAlternative|CardBaseline)=>JSON.stringify([i.title,i.content,i.tags,i.metadata]);
+function baselineOf(s:Store,i:PracticeItem):CardBaseline {
+ const all=s.baselines??={};if(all[i.id])return all[i.id];
+ const seed=localizedItems(practiceLocale()).find(x=>x.id===i.id);
+ const versions=[...(s.alternatives?.[i.id]||[]),...(s.history?.[i.id]||[])].sort((a,b)=>(a.original_updated_at||a.saved_at).localeCompare(b.original_updated_at||b.saved_at));
+ const origin=seed?'initial':versions.length?'recovered':i.created_at===i.updated_at?'initial':'existing';
+ const v=seed||versions[0]||i;
+ return all[i.id]={title:v.title,content:v.content,tags:structuredClone(v.tags),metadata:structuredClone(v.metadata),saved_at:'saved_at' in v?v.original_updated_at||v.saved_at:v.created_at,origin,is_current:false};
+}
 const retainIfChanged=(s:Store,i:PracticeItem,b:Meta,previous:CardAlternative)=>{if(cardData(previous)!==cardData(i)){(s.history??={})[i.id]=[previous,...(s.history?.[i.id]||[])].slice(0,10);if(b.retain_previous===true){(s.alternatives??={})[i.id]??=[];s.alternatives[i.id].unshift(previous)}}i.updated_at=new Date().toISOString()};
-const restore=(i:PracticeItem,alt:CardAlternative)=>Object.assign(i,{title:alt.title,content:alt.content,tags:structuredClone(alt.tags),metadata:structuredClone(alt.metadata),updated_at:new Date().toISOString()});
+const restore=(i:PracticeItem,alt:CardAlternative|CardBaseline)=>Object.assign(i,{title:alt.title,content:alt.content,tags:structuredClone(alt.tags),metadata:structuredClone(alt.metadata),updated_at:new Date().toISOString()});
 const mark=(s:Store,key:string)=>{if(!s.milestones.includes(key))s.milestones.push(key);save(s)};
 const respond=(v:unknown,status=200)=>new Response(JSON.stringify(v),{status,headers:{'content-type':'application/json'}});
 const bad=(error:string,status=400)=>respond({error:practiceText(error)},status);
@@ -140,10 +148,10 @@ export async function practiceRequest(input:RequestInfo|URL,init?:RequestInit):P
  if(path==='/api/v1/cloud-items/generate-tags'&&method==='POST')return respond({tags:[t('fairy tale'),t('practice')]});
  const ci=path.match(/^\/api\/v1\/cloud-items\/([^/]+)(?:\/(.+))?$/);
  if(ci){const i=lookup(ci[1]);if(!i)return bad('Practice card not found.',404);const sub=ci[2];if(!sub&&method==='PATCH'){const previous=snapshot(i,b.alternative_label);if(b.title!==undefined)i.title=String(b.title).slice(0,200);if(b.content!==undefined)i.content=String(b.content).slice(0,6000);if(b.metadata)i.metadata={...i.metadata,...b.metadata};if(b.tags)i.tags=b.tags;retainIfChanged(s,i,b,previous);mark(s,'cloud-edit');return respond({item:i})}
- if(sub==='alternatives'&&method==='GET')return respond({alternatives:s.alternatives?.[i.id]||[],history_count:s.history?.[i.id]?.length||0});
- if(sub==='alternatives'&&method==='POST'){if(b.action==='undo'){const hist=s.history?.[i.id]||[];const previous=hist.shift();if(!previous)return bad('No history',409);restore(i,previous);save(s);return respond({item:i})}const list=s.alternatives?.[i.id]||[];const alt=list.find(a=>a.id===b.alternative_id);if(!alt)return bad('Practice card not found.',404);const previous=snapshot(i);if(!list.some(a=>cardData(a)===cardData(previous)))s.alternatives![i.id]=[previous,...list];restore(i,alt);retainIfChanged(s,i,{},previous);save(s);return respond({item:i})}
+ if(sub==='alternatives'&&method==='GET'){const baseline=baselineOf(s,i);return respond({alternatives:(s.alternatives?.[i.id]||[]).map(a=>({...a,is_current:cardData(a)===cardData(i)})),baseline:{...baseline,is_current:cardData(baseline)===cardData(i)},current_title:i.title,history_count:s.history?.[i.id]?.length||0})}
+ if(sub==='alternatives'&&method==='POST'){if(b.action==='undo'){const hist=s.history?.[i.id]||[];const previous=hist.shift();if(!previous)return bad('No history',409);restore(i,previous);save(s);return respond({item:i})}const list=s.alternatives?.[i.id]||[];const baseline=baselineOf(s,i);const alt=b.action==='baseline'?baseline:list.find(a=>a.id===b.alternative_id);if(!alt)return bad('Practice card not found.',404);const previous=snapshot(i);if(cardData(baseline)!==cardData(previous)&&!list.some(a=>cardData(a)===cardData(previous)))(s.alternatives??={})[i.id]=[previous,...list];restore(i,alt);retainIfChanged(s,i,{},previous);save(s);return respond({item:i})}
  if(sub==='alternatives'&&method==='DELETE'){const a=s.alternatives?.[i.id]||[];const id=q.get('alternative_id');if(!a.some(v=>v.id===id))return bad('Practice card not found.',404);s.alternatives![i.id]=a.filter(v=>v.id!==id);save(s);return respond({success:true})}
- if(!sub&&method==='DELETE'){if(s.alternatives)delete s.alternatives[i.id];if(s.history)delete s.history[i.id];s.items=items.filter(j=>j.id!==i.id);for(const k in s.attached)s.attached[k]=s.attached[k].filter(j=>j!==i.id);save(s);return respond({deleted:true})}
+ if(!sub&&method==='DELETE'){if(s.baselines)delete s.baselines[i.id];if(s.alternatives)delete s.alternatives[i.id];if(s.history)delete s.history[i.id];s.items=items.filter(j=>j.id!==i.id);for(const k in s.attached)s.attached[k]=s.attached[k].filter(j=>j!==i.id);save(s);return respond({deleted:true})}
  if(sub==='transformations'&&method==='GET')return respond({transformations:[]});
  if(sub==='state-arc'&&method==='GET')return respond({state_arc:i.metadata.state_arc||[]});
  if(sub==='state-arc'&&method==='POST'){const previous=snapshot(i);const formula=arcFormula(b.formula);if(!formula||!String(b.beat||'').trim())return bad('Choose a scene and a valid state.');const entry:ArcEntry={beat:String(b.beat),state:String(b.state||formula.formula),delta:'unchanged',...formula,pinned:true,audition:String(b.audition||'').slice(0,600)};i.metadata.state_arc=upsertArc(i.metadata.state_arc||[],entry);retainIfChanged(s,i,{},previous);mark(s,'kept');return respond({state_arc:i.metadata.state_arc,entry})}

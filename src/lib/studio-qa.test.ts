@@ -5,7 +5,7 @@ import { PGlite } from '@electric-sql/pglite';
 import { NextRequest } from 'next/server';
 import { readFileSync } from 'node:fs';
 import { parseCloudFile, type CloudFile } from './cloud-file';
-import { ensureSchema } from './migrations';
+import { ensureSchema, runMigrations } from './migrations';
 
 const mocks = vi.hoisted(() => ({
   auth: vi.fn(),
@@ -368,5 +368,60 @@ describe.sequential('Bounded saved-edit undo history',()=>{
     await db.query('ROLLBACK');
     expect(await count('SELECT count(*)::int AS n FROM cloud_item_history WHERE cloud_item_id=$1',[id])).toBe(0);
     expect((await db.query('SELECT content FROM cloud_items WHERE id=$1',[id])).rows[0]).toEqual({content:'Before'});
+  });
+});
+
+describe.sequential('Immutable context baseline',()=>{
+  it('keeps a new card baseline through ordinary changes, history pruning, named alternatives, and selection',async()=>{
+    const created=await cloud.POST(request('/api/v1/cloud-items','POST',{cloud_type:'characters',title:'Wolf',content:'Original premise',tags:['original'],metadata:{role:'antagonist'},project_id:projectId}));
+    const id=(await created.json()).item.id, path='/api/v1/cloud-items/'+id;
+    const list=async()=> (await (await cardAlternatives.GET(request(path+'/alternatives'),ctx(id))).json());
+    const base=(await list()).baseline;
+    expect(base).toMatchObject({origin:'initial',title:'Wolf',content:'Original premise',tags:['original'],metadata:{role:'antagonist'},is_current:true});
+    for(let i=1;i<=12;i++)expect((await cardUpdate.PATCH(request(path,'PATCH',{content:'Premise '+i,retain_previous:i===3,alternative_label:'Branch A'}),ctx(id))).status).toBe(200);
+    const after=await list();
+    expect(after.baseline).toEqual({...base,is_current:false});
+    expect(after.history_count).toBe(10);
+    const alt=after.alternatives[0];
+    expect(alt).toMatchObject({label:'Branch A',content:'Premise 2',is_current:false});
+    expect((await cardAlternatives.POST(request(path+'/alternatives','POST',{alternative_id:alt.id}),ctx(id))).status).toBe(200);
+    expect((await list()).alternatives.find((a:any)=>a.id===alt.id).is_current).toBe(true);
+    mocks.auth.mockResolvedValue(other);
+    expect((await cardAlternatives.POST(request(path+'/alternatives','POST',{action:'baseline'}),ctx(id))).status).toBe(404);
+    expect((await cardAlternatives.GET(request(path+'/alternatives'),ctx(id))).status).toBe(404);
+    mocks.auth.mockResolvedValue(user);
+    const restored=await cardAlternatives.POST(request(path+'/alternatives','POST',{action:'baseline'}),ctx(id));
+    expect(restored.status).toBe(200);
+    expect((await restored.json()).item).toMatchObject({id,content:'Original premise',tags:['original'],metadata:{role:'antagonist'}});
+    expect((await list()).baseline).toEqual(base);
+    expect((await list()).alternatives.some((a:any)=>a.id===alt.id)).toBe(true);
+    const exportResult=await cloudExport.GET(request('/api/v1/projects/'+projectId+'/cloud-file'),ctx(projectId));
+    const file=await exportResult.json();
+    expect(file.elements.find((e:any)=>e.title==='Wolf')).toMatchObject({text:'Original premise'});
+    expect(JSON.stringify(file)).not.toContain('Premise 12');
+    expect((await cardUpdate.DELETE(request(path,'DELETE'),ctx(id))).status).toBe(200);
+    expect(await count('SELECT count(*)::int AS n FROM cloud_item_baselines WHERE cloud_item_id=$1',[id])).toBe(0);
+  });
+  it('recovers only the earliest available version on a schema upgrade and marks existing-only baselines honestly',async()=>{
+    // Simulate a database running v13 before the baseline feature was installed.
+    await db.exec('DROP TRIGGER studio_card_baseline ON cloud_items; DROP TABLE cloud_item_baselines;');
+    const make=async(title:string)=>{
+      const r=await cloud.POST(request('/api/v1/cloud-items','POST',{cloud_type:'world',title,content:'Version 0',project_id:projectId}));
+      return (await r.json()).item.id as string;
+    };
+    const withHistory=await make('History-only rule');
+    const withNamed=await make('Pinned rule');
+    const withNone=await make('Existing card');
+    for(let i=1;i<=12;i++){
+      await cardUpdate.PATCH(request('/api/v1/cloud-items/'+withHistory,'PATCH',{content:'Version '+i}),ctx(withHistory));
+      await cardUpdate.PATCH(request('/api/v1/cloud-items/'+withNamed,'PATCH',{content:'Version '+i,retain_previous:i===1}),ctx(withNamed));
+    }
+    expect(await runMigrations()).toBe(true);
+    const versions=async(id:string)=> (await (await cardAlternatives.GET(request('/api/v1/cloud-items/'+id+'/alternatives'),ctx(id))).json()).baseline;
+    expect(await versions(withHistory)).toMatchObject({origin:'recovered',content:'Version 2',is_current:false});
+    expect(await versions(withNamed)).toMatchObject({origin:'recovered',content:'Version 0',is_current:false});
+    expect(await versions(withNone)).toMatchObject({origin:'existing',content:'Version 0',is_current:true});
+    expect(await runMigrations()).toBe(true);
+    expect(await versions(withHistory)).toMatchObject({origin:'recovered',content:'Version 2',is_current:false});
   });
 });
