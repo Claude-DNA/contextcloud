@@ -1838,5 +1838,7 @@
  "Current working version": "Текущая рабочая версия",
  "Matches current": "Совпадает с текущей",
  "Make the baseline current? Your current saved card will be preserved and unsaved edits will be discarded.": "Сделать исходную версию текущей? Текущая сохранённая карточка будет сохранена, а несохранённые правки отменены.",
- "Could not activate baseline.": "Не удалось выбрать исходную версию."
+ "Could not activate baseline.": "Не удалось выбрать исходную версию.",
+  "Swarm workspace": "Рабочее пространство роя",
+  "Swarm agents have project-specific, expiring credentials; they read immutable snapshots and submit proposals. The project owner explicitly grants any merge authority.": "Агенты роя используют ключи с ограниченным сроком действия для конкретного проекта, читают неизменяемые версии и предлагают изменения. Право принимать изменения предоставляется владельцем проекта явно."
 }

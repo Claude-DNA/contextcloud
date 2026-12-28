@@ -163,6 +163,12 @@ Authorization: Bearer {session_token}
 
       <hr className="my-8 border-gray-200" />
 
+      <section className="mb-12">
+        <h2 className="text-2xl font-semibold mb-4">{tr("Swarm workspace")}</h2>
+        <p className="text-gray-600 mb-3">{tr("Swarm agents have project-specific, expiring credentials; they read immutable snapshots and submit proposals. The project owner explicitly grants any merge authority.")}</p>
+        <a href="/workspace/swarm" className="text-indigo-600 underline">{tr("Swarm workspace")}</a>{' · '}
+        <a href="/api/v1/swarm/guide" className="text-indigo-600 underline">JSON / REST / MCP</a>
+      </section>
       {/* Links */}
       <section className="mb-8">
         <h2 className="text-2xl font-semibold mb-4">{tr("Reference")}</h2>

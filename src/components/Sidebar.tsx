@@ -150,6 +150,7 @@ export default function Sidebar() {
             </Link>
           ))}
         </div>
+        {!practice&&<Link href="/workspace/swarm" className={linkCls("/workspace/swarm")}><span aria-hidden className="w-4 text-center">⛓</span>{tr("Swarm workspace")}</Link>}
       </nav>
 
       {/* Footer */}

@@ -1,8 +1,9 @@
 import { walletSchema } from './wallet/schema';
+import { swarmSchema } from './swarm-schema';
 import { query, isDbAvailable } from '@/lib/db';
 
 /** Bump when runMigrations() gains new statements, so every instance applies them once. */
-const SCHEMA_VERSION = 14;
+const SCHEMA_VERSION = 15;
 
 /**
  * Runs the migrations once per schema version. Called at server start (src/instrumentation.ts),
@@ -535,6 +536,8 @@ export async function runMigrations(): Promise<boolean> {
     await query(`ALTER TABLE projects ADD COLUMN IF NOT EXISTS engine JSONB NOT NULL DEFAULT '{}'::jsonb`);
 
     await query(walletSchema);
+    // v15: opt-in project-scoped swarm grants, immutable snapshots and proposals.
+    await query(swarmSchema);
     console.log('Migrations complete');
     return true;
   } catch (e) {
