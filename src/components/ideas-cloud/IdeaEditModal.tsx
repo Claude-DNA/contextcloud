@@ -2,21 +2,30 @@
 
 import { tr } from '@/i18n/client';
 import { useState } from 'react';
+import AlternativeControls from '@/components/cloud-items/AlternativeControls';
+import type { AlternativeChoice } from '@/lib/context-alternatives';
 
 interface IdeaEditModalProps {
   idea: any;
   onClose: () => void;
-  onSave: (updated: any) => void;
+  onSave: (updated: any) => void | Promise<void>;
+  onActivated: () => void | Promise<void>;
   onDelete: (id: string) => void;
 }
 
-export default function IdeaEditModal({ idea, onClose, onSave, onDelete }: IdeaEditModalProps) {
+export default function IdeaEditModal({ idea, onClose, onSave, onDelete, onActivated }: IdeaEditModalProps) {
   const [text, setText] = useState(idea.text || '');
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [choice, setChoice] = useState<AlternativeChoice>({});
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
 
-  const handleSave = () => {
-    if (!text.trim()) return;
-    onSave({ ...idea, text: text.trim() });
+  const handleSave = async () => {
+    if (!text.trim() || saving) return;
+    setSaving(true); setError("");
+    try { await onSave({ ...idea, text: text.trim(), ...choice }); }
+    catch { setError(tr("Failed to save changes")); }
+    finally { setSaving(false); }
   };
 
   const handleDelete = () => {
@@ -52,6 +61,8 @@ export default function IdeaEditModal({ idea, onClose, onSave, onDelete }: IdeaE
             autoFocus
           />
 
+          {idea.id && <AlternativeControls id={idea.id} choice={choice} onChoice={setChoice} onActivated={onActivated} disabled={saving} onWriteBusy={setSaving} />}
+          {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
           <div className="flex gap-2">
             <button
               disabled
@@ -89,7 +100,7 @@ export default function IdeaEditModal({ idea, onClose, onSave, onDelete }: IdeaE
             >{tr("Cancel")}</button>
             <button
               data-learning-target="idea-save" onClick={handleSave}
-              disabled={!text.trim()}
+              disabled={!text.trim() || saving}
               className="px-4 py-2 rounded-lg text-sm font-medium bg-accent text-white hover:bg-accent-hover transition-colors disabled:opacity-50"
             >{tr("Save")}</button>
           </div>

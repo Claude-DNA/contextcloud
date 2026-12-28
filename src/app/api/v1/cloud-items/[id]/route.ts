@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getAuthUserId } from '@/lib/api-auth';
+import { alternativeLabel, updateRetainingPrevious } from '@/lib/context-alternatives';
+import { ensureSchema } from '@/lib/migrations';
 import { query, isDbAvailable } from '@/lib/db';
 
 type Params = { params: Promise<{ id: string }> };
@@ -42,14 +44,15 @@ export async function PATCH(req: NextRequest, { params }: Params) {
 
   vals.push(id, userId);
 
-  const res = await query(
-    `UPDATE cloud_items SET ${sets.join(', ')} WHERE id = $${i++} AND user_id = $${i} RETURNING *`,
-    vals
-  );
+  const sql = `UPDATE cloud_items SET ${sets.join(', ')} WHERE id = $${i++} AND user_id = $${i} RETURNING *`;
+  await ensureSchema();
+  const rows = body.retain_previous === true
+    ? await updateRetainingPrevious(id, userId, alternativeLabel(body.alternative_label), async client => (await client.query(sql, vals)).rows)
+    : (await query(sql, vals)).rows;
 
-  if (!res.rows.length) {
+  if (!rows.length) {
     return NextResponse.json({ error: 'Not found' }, { status: 404 });
   }
 
-  return NextResponse.json({ item: res.rows[0] });
+  return NextResponse.json({ item: rows[0] });
 }

@@ -92,21 +92,22 @@ export default function IdeasCloudPage() {
         if (res.ok) {
           await fetchIdeas();
           setEditModalIdea(null);
-        }
+        } else throw new Error('Failed to save idea');
       } else {
         // Existing idea — update via PUT
         const res = await studioFetch(`/api/v1/ideas/${updated.id}`, {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ text: updated.text }),
+          body: JSON.stringify({ text: updated.text, retain_previous: updated.retain_previous, alternative_label: updated.alternative_label }),
         });
         if (res.ok) {
           await fetchIdeas();
           setEditModalIdea(null);
-        }
+        } else throw new Error('Failed to save idea');
       }
     } catch (err) {
       console.error('Failed to save idea:', err);
+      throw err;
     }
   };
 
@@ -271,6 +272,7 @@ export default function IdeasCloudPage() {
           idea={editModalIdea}
           onClose={() => setEditModalIdea(null)}
           onSave={handleSaveIdea}
+          onActivated={async()=>{ setEditModalIdea(null); await fetchIdeas(); }}
           onDelete={handleDeleteIdea}
         />
       )}

@@ -13,6 +13,8 @@ import CloudFileButtons from '@/components/CloudFileButtons';
 import ProjectIllustrations from '@/components/ProjectIllustrations';
 import ItemIllustration, { type ItemImage } from '@/components/ItemIllustration';
 import { useProject } from '@/context/ProjectContext';
+import AlternativeControls from '@/components/cloud-items/AlternativeControls';
+import type { AlternativeChoice } from '@/lib/context-alternatives';
 
 interface CloudItem {
   id: string;
@@ -85,6 +87,7 @@ export default function ArcCloudPage() {
   // Form state
   const [formTitle, setFormTitle] = useState('');
   const [formContent, setFormContent] = useState('');
+  const [choice, setChoice] = useState<AlternativeChoice>({});
 
   const latestScenes = useRef(0);
   const fetchScenes = useCallback(async () => {
@@ -274,7 +277,7 @@ export default function ArcCloudPage() {
       const res = await studioFetch(`/api/v1/cloud-items/${id}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ title: formTitle.trim(), content: formContent }),
+        body: JSON.stringify({ title: formTitle.trim(), content: formContent, ...choice }),
       });
       if (res.ok) {
         setEditingId(null);
@@ -299,6 +302,7 @@ export default function ArcCloudPage() {
   };
 
   const startEdit = (scene: ArcScene) => {
+    setChoice({});
     setEditingId(scene.id);
     setAdding(false);
     setFormTitle(scene.title);
@@ -453,6 +457,7 @@ export default function ArcCloudPage() {
                             rows={3}
                             className={`${inputCls} resize-y`}
                           />
+                          <AlternativeControls id={scene.id} choice={choice} onChoice={setChoice} onActivated={async()=>{ cancelForm(); await fetchScenes(); }} disabled={saving} onWriteBusy={setSaving} />
                           <div className="flex gap-2 pt-1">
                             <button
                               type="submit"

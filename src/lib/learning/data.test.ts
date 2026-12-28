@@ -83,3 +83,50 @@ describe('Russian native learning sandbox',()=>{
   expect(load().items.find(i=>i.id==='learn-first')?.title).toBe('First pig');
  });
 });
+
+describe('practice card alternatives',()=>{
+  beforeEach(()=>resetPractice());
+  it('retains and switches a world rule without leaking the old rule into the graph or other cards',async()=>{
+    const path='/api/v1/cloud-items/learn-breath';
+    const initial=load().items.find(i=>i.id==='learn-breath')!;
+    const old=initial.content;
+    expect((await request(path,'PATCH',{content:'The wolf can break brick.',retain_previous:true,alternative_label:'Original rule'})).status).toBe(200);
+    const alternatives=(await (await request(path+'/alternatives')).json()).alternatives;
+    expect(alternatives).toHaveLength(1);
+    expect(alternatives[0]).toMatchObject({label:'Original rule',content:old});
+    const graph=(await (await request('/api/v1/cloud-items/to-nodes')).json()).nodes;
+    expect(graph.find((n:any)=>n.item_id==='learn-breath').content).toBe('The wolf can break brick.');
+    expect((await request('/api/v1/cloud-items/learn-wolf/alternatives','POST',{alternative_id:alternatives[0].id})).status).toBe(404);
+    expect((await request(path+'/alternatives','POST',{alternative_id:alternatives[0].id})).status).toBe(200);
+    expect(load().items.find(i=>i.id==='learn-breath')?.content).toBe(old);
+    expect((await (await request(path+'/alternatives')).json()).alternatives.map((a:any)=>a.content)).toContain('The wolf can break brick.');
+    resetPractice();
+    expect((await (await request(path+'/alternatives')).json()).alternatives).toHaveLength(0);
+  });
+  it('uses the actual Ideas editor PUT operation with the same retention semantics',async()=>{
+    const id='learn-preparation';
+    const old=load().items.find(i=>i.id===id)!.content;
+    const changed=await request('/api/v1/ideas/'+id,'PUT',{text:'Revised idea.',retain_previous:true});
+    expect(changed.status).toBe(200);
+    const a=(await (await request('/api/v1/cloud-items/'+id+'/alternatives')).json()).alternatives;
+    expect(a[0].content).toBe(old);
+    expect(load().items.find(i=>i.id===id)?.content).toBe('Revised idea.');
+  });
+});
+
+describe('practice step back',()=>{
+  beforeEach(()=>resetPractice());
+  it('retains ten edits and leaves pinned alternatives untouched by undo',async()=>{
+    const path='/api/v1/cloud-items/learn-breath';
+    const original=load().items.find(i=>i.id==='learn-breath')!.content;
+    for(let i=1;i<=12;i++)expect((await request(path,'PATCH',{content:'Version '+i,retain_previous:i===1})).ok).toBe(true);
+    const list=async()=>await(await request(path+'/alternatives')).json();
+    expect((await list()).history_count).toBe(10);
+    for(let i=11;i>=2;i--){expect((await request(path+'/alternatives','POST',{action:'undo'})).ok).toBe(true);expect(load().items.find(i=>i.id==='learn-breath')?.content).toBe('Version '+i);}
+    expect((await request(path+'/alternatives','POST',{action:'undo'})).status).toBe(409);
+    expect((await list()).alternatives[0].content).toBe(original);
+    expect((await request(path+'/alternatives','DELETE')).status).toBe(404);
+    expect((await request(path+'/alternatives?alternative_id='+(await list()).alternatives[0].id,'DELETE')).ok).toBe(true);
+    expect((await list()).alternatives).toHaveLength(0);
+  });
+});

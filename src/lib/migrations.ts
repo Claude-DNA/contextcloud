@@ -2,7 +2,7 @@ import { walletSchema } from './wallet/schema';
 import { query, isDbAvailable } from '@/lib/db';
 
 /** Bump when runMigrations() gains new statements, so every instance applies them once. */
-const SCHEMA_VERSION = 12;
+const SCHEMA_VERSION = 13;
 
 /**
  * Runs the migrations once per schema version. Called at server start (src/instrumentation.ts),
@@ -427,6 +427,61 @@ export async function runMigrations(): Promise<boolean> {
     `);
     await query(`CREATE INDEX IF NOT EXISTS idx_character_states_user   ON character_states (user_id)`);
     await query(`CREATE INDEX IF NOT EXISTS idx_character_states_review ON character_states (review)`);
+
+    // v13: explicit, private alternatives for any of the six context cloud card types.
+    await query(`
+      CREATE TABLE IF NOT EXISTS cloud_item_alternatives (
+        id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+        cloud_item_id UUID NOT NULL REFERENCES cloud_items(id) ON DELETE CASCADE,
+        label TEXT NOT NULL,
+        title TEXT NOT NULL,
+        content TEXT NOT NULL,
+        tags TEXT[] NOT NULL DEFAULT '{}',
+        metadata JSONB NOT NULL DEFAULT '{}',
+        original_updated_at TIMESTAMPTZ,
+        saved_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      )
+    `);
+    await query(`CREATE INDEX IF NOT EXISTS idx_cloud_item_alternatives_item ON cloud_item_alternatives (cloud_item_id, saved_at)`);
+
+    // Keep ten prior saved states per card. Capture all card-field mutations, including
+    // illustration/formula edits, at the database boundary (same transaction as the edit).
+    // Undo consumes the newest entry; the transaction-local flag prevents recording undo itself.
+    await query(`
+      CREATE TABLE IF NOT EXISTS cloud_item_history (
+        seq BIGSERIAL PRIMARY KEY,
+        cloud_item_id UUID NOT NULL REFERENCES cloud_items(id) ON DELETE CASCADE,
+        title TEXT NOT NULL,
+        content TEXT NOT NULL,
+        tags TEXT[] NOT NULL,
+        metadata JSONB NOT NULL,
+        final_state_manual TEXT,
+        final_state_generated TEXT,
+        saved_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      )
+    `);
+    await query(`CREATE INDEX IF NOT EXISTS idx_cloud_item_history_card ON cloud_item_history (cloud_item_id, seq DESC)`);
+    await query(`
+      CREATE OR REPLACE FUNCTION studio_capture_card_history() RETURNS trigger LANGUAGE plpgsql AS $$
+      BEGIN
+        IF current_setting('studio.skip_card_history', true) = 'on' THEN RETURN NEW; END IF;
+        IF ROW(OLD.title,OLD.content,OLD.tags,OLD.metadata,OLD.final_state_manual,OLD.final_state_generated)
+           IS NOT DISTINCT FROM ROW(NEW.title,NEW.content,NEW.tags,NEW.metadata,NEW.final_state_manual,NEW.final_state_generated)
+        THEN RETURN NEW; END IF;
+        INSERT INTO cloud_item_history
+          (cloud_item_id,title,content,tags,metadata,final_state_manual,final_state_generated)
+        VALUES (OLD.id,OLD.title,OLD.content,OLD.tags,OLD.metadata,OLD.final_state_manual,OLD.final_state_generated);
+        DELETE FROM cloud_item_history WHERE cloud_item_id=OLD.id AND seq IN
+          (SELECT seq FROM cloud_item_history WHERE cloud_item_id=OLD.id ORDER BY seq DESC OFFSET 10);
+        RETURN NEW;
+      END;
+      $$
+    `);
+    await query(`
+      CREATE OR REPLACE TRIGGER studio_card_history
+      BEFORE UPDATE OF title,content,tags,metadata,final_state_manual,final_state_generated ON cloud_items
+      FOR EACH ROW EXECUTE FUNCTION studio_capture_card_history()
+    `);
 
     // v10: Character State Engine settings per project (seed, moral weights, story temperature, flag budget).
     await query(`ALTER TABLE projects ADD COLUMN IF NOT EXISTS engine JSONB NOT NULL DEFAULT '{}'::jsonb`);

@@ -260,3 +260,113 @@ describe.sequential('Studio production routes, isolated PostgreSQL', () => {
     expect(body.chunks[1].quote_unverified).toBe(true);
   });
 });
+
+import * as cardUpdate from '@/app/api/v1/cloud-items/[id]/route';
+import * as cardAlternatives from '@/app/api/v1/cloud-items/[id]/alternatives/route';
+import * as ideaUpdate from '@/app/api/v1/ideas/[id]/route';
+
+describe.sequential('Opt-in context alternatives', () => {
+  it('retains the full previous card atomically, excludes it from current context, and swaps without losing either version', async () => {
+    const create = await cloud.POST(request('/api/v1/cloud-items','POST',{
+      cloud_type:'world',title:'Original rule',content:'The wolf cannot break brick.',tags:['original'],metadata:{scope:'local',source_quote:'brick'},project_id:projectId
+    }));
+    expect(create.status).toBe(201);
+    const id = (await create.json()).item.id;
+    const path = '/api/v1/cloud-items/'+id;
+    const patch = await cardUpdate.PATCH(request(path,'PATCH',{title:'New rule',content:'The wolf can break brick.',tags:['new'],metadata:{scope:'world'},retain_previous:true,alternative_label:'Earlier premise'}),ctx(id));
+    expect(patch.status).toBe(200);
+    const canonical = (await patch.json()).item;
+    expect(canonical.content).toBe('The wolf can break brick.');
+    const list = await cardAlternatives.GET(request(path+'/alternatives'),ctx(id));
+    expect(list.status).toBe(200);
+    const alt = (await list.json()).alternatives;
+    expect(alt).toHaveLength(1);
+    expect(alt[0]).toMatchObject({label:'Earlier premise',title:'Original rule',content:'The wolf cannot break brick.',tags:['original'],metadata:{scope:'local',source_quote:'brick'}});
+    expect(alt[0].original_updated_at).toBeTruthy();
+    const graph = await nodeList.GET(request('/api/v1/cloud-items/to-nodes?project_id='+projectId));
+    const graphNodes = (await graph.json()).nodes;
+    expect(graphNodes.filter((n:any)=>n.item_id===id)).toHaveLength(1);
+    expect(graphNodes.find((n:any)=>n.item_id===id).content).toBe(canonical.content);
+    const exported = await cloudExport.GET(request('/api/v1/projects/'+projectId+'/cloud-file'),ctx(projectId));
+    expect(JSON.stringify(await exported.json())).not.toContain('The wolf cannot break brick.');
+    // Unchanged opt-in saves and regular saves do not add alternatives.
+    expect((await cardUpdate.PATCH(request(path,'PATCH',{content:canonical.content,retain_previous:true}),ctx(id))).status).toBe(200);
+    expect((await cardUpdate.PATCH(request(path,'PATCH',{content:'The wolf can even break brick.'}),ctx(id))).status).toBe(200);
+    expect((await (await cardAlternatives.GET(request(path+'/alternatives'),ctx(id))).json()).alternatives).toHaveLength(1);
+    mocks.auth.mockResolvedValue(other);
+    expect((await cardAlternatives.GET(request(path+'/alternatives'),ctx(id))).status).toBe(404);
+    expect((await cardAlternatives.POST(request(path+'/alternatives','POST',{alternative_id:alt[0].id}),ctx(id))).status).toBe(404);
+    expect((await cardUpdate.PATCH(request(path,'PATCH',{content:'malicious',retain_previous:true}),ctx(id))).status).toBe(404);
+    mocks.auth.mockResolvedValue(user);
+    const restore = await cardAlternatives.POST(request(path+'/alternatives','POST',{alternative_id:alt[0].id}),ctx(id));
+    expect(restore.status).toBe(200);
+    expect((await restore.json()).item).toMatchObject({id,title:'Original rule',content:'The wolf cannot break brick.',tags:['original'],metadata:{scope:'local',source_quote:'brick'}});
+    const rest = (await (await cardAlternatives.GET(request(path+'/alternatives'),ctx(id))).json()).alternatives;
+    expect(rest).toHaveLength(2);
+    expect(rest.map((a:any)=>a.content)).toContain('The wolf can even break brick.');
+    expect(rest.map((a:any)=>a.content)).toContain('The wolf cannot break brick.');
+    expect((await cardUpdate.DELETE(request(path,'DELETE'),ctx(id))).status).toBe(200);
+    expect(await count('SELECT count(*)::int AS n FROM cloud_item_alternatives WHERE cloud_item_id=$1',[id])).toBe(0);
+  });
+  it('works for the special Ideas editor and preserves its original title and metadata',async()=>{
+    const created=await cloud.POST(request('/api/v1/cloud-items','POST',{cloud_type:'ideas',title:'Old idea',content:'Old theme.',metadata:{weight:2},project_id:projectId}));
+    const id=(await created.json()).item.id;
+    const response=await ideaUpdate.PUT(request('/api/v1/ideas/'+id,'PUT',{text:'Revised theme.',retain_previous:true}),ctx(id));
+    expect(response.status).toBe(200);
+    expect((await response.json()).idea.text).toBe('Revised theme.');
+    const alt=(await (await cardAlternatives.GET(request('/api/v1/cloud-items/'+id+'/alternatives'),ctx(id))).json()).alternatives;
+    expect(alt).toHaveLength(1);
+    expect(alt[0]).toMatchObject({title:'Old idea',content:'Old theme.',metadata:{weight:2}});
+  });
+});
+
+describe.sequential('Bounded saved-edit undo history',()=>{
+  it('retains only ten previous saved edits, undoes repeatedly, preserves named alternatives, and rejects other owners',async()=>{
+    const created=await cloud.POST(request('/api/v1/cloud-items','POST',{cloud_type:'world',title:'Rule',content:'Version 0',project_id:projectId}));
+    const id=(await created.json()).item.id;
+    const path='/api/v1/cloud-items/'+id;
+    for(let i=1;i<=12;i++){
+      const r=await cardUpdate.PATCH(request(path,'PATCH',{content:'Version '+i,retain_previous:i===1,alternative_label:'Original'}),ctx(id));
+      expect(r.status).toBe(200);
+    }
+    const list=async()=> (await (await cardAlternatives.GET(request(path+'/alternatives'),ctx(id))).json());
+    const undo=()=>cardAlternatives.POST(request(path+'/alternatives','POST',{action:'undo'}),ctx(id));
+    expect((await list()).history_count).toBe(10);
+    expect((await list()).alternatives.map((a:any)=>a.content)).toEqual(['Version 0']);
+    expect((await cardUpdate.PATCH(request(path,'PATCH',{content:'Version 12'}),ctx(id))).status).toBe(200);
+    expect((await list()).history_count).toBe(10);
+    mocks.auth.mockResolvedValue(other);
+    expect((await undo()).status).toBe(404);
+    mocks.auth.mockResolvedValue(user);
+    for(let i=11;i>=2;i--){
+      const r=await undo();
+      expect(r.status).toBe(200);
+      expect((await r.json()).item.content).toBe('Version '+i);
+      expect((await list()).history_count).toBe(i-2);
+    }
+    expect((await undo()).status).toBe(409);
+    expect((await list()).alternatives.map((a:any)=>a.content)).toEqual(['Version 0']);
+    // Direct metadata/final-state edits, such as illustration and state routes, are logged too.
+    await db.query("UPDATE cloud_items SET metadata = $2::jsonb, final_state_manual = 'changed' WHERE id=$1",[id,JSON.stringify({example:true})]);
+    expect((await list()).history_count).toBe(1);
+    const restored=await undo();expect(restored.status).toBe(200);
+    expect((await restored.json()).item).toMatchObject({metadata:{},final_state_manual:null});
+    // Explicitly deleting a named copy does not affect the active card or history.
+    const alt=(await list()).alternatives[0];
+    mocks.auth.mockResolvedValue(other);
+    expect((await cardAlternatives.DELETE(request(path+'/alternatives?alternative_id='+alt.id,'DELETE'),ctx(id))).status).toBe(404);
+    mocks.auth.mockResolvedValue(user);
+    expect((await cardAlternatives.DELETE(request(path+'/alternatives?alternative_id='+alt.id,'DELETE'),ctx(id))).status).toBe(200);
+    expect((await list()).alternatives).toHaveLength(0);
+    expect((await list()).history_count).toBe(0);
+  });
+  it('does not keep a partially applied mutation when a transaction rolls back',async()=>{
+    const created=await cloud.POST(request('/api/v1/cloud-items','POST',{cloud_type:'characters',title:'Person',content:'Before',project_id:projectId}));
+    const id=(await created.json()).item.id;
+    await db.query('BEGIN');
+    await db.query("UPDATE cloud_items SET content='Uncommitted' WHERE id=$1",[id]);
+    await db.query('ROLLBACK');
+    expect(await count('SELECT count(*)::int AS n FROM cloud_item_history WHERE cloud_item_id=$1',[id])).toBe(0);
+    expect((await db.query('SELECT content FROM cloud_items WHERE id=$1',[id])).rows[0]).toEqual({content:'Before'});
+  });
+});

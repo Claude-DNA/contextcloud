@@ -9,6 +9,8 @@ import Sidebar from '@/components/Sidebar';
 import Header from '@/components/Header';
 import CloudItemTransformationsModal from './CloudItemTransformationsModal';
 import CloudItemFinalStateModal from './CloudItemFinalStateModal';
+import AlternativeControls from './AlternativeControls';
+import type { AlternativeChoice } from '@/lib/context-alternatives';
 import { useProject } from '@/context/ProjectContext';
 
 export type CloudType = 'characters' | 'references' | 'scenes' | 'world' | 'ideas' | 'arc';
@@ -141,17 +143,20 @@ const textareaCls = `${inputCls} resize-y`;
 interface ItemFormProps {
   config: CloudTypeConfig;
   initial?: Partial<CloudItem>;
-  onSave: (data: Omit<CloudItem, 'id' | 'created_at'>) => Promise<void>;
+  onSave: (data: Omit<CloudItem, 'id' | 'created_at'> & AlternativeChoice) => Promise<void>;
+  onActivated?: () => void | Promise<void>;
   onCancel: () => void;
   saving: boolean;
 }
 
-function ItemForm({ config, initial, onSave, onCancel, saving }: ItemFormProps) {
+function ItemForm({ config, initial, onSave, onCancel, saving, onActivated }: ItemFormProps) {
   const [title, setTitle] = useState(initial?.title || '');
   const [content, setContent] = useState(initial?.content || '');
   const [tagsRaw, setTagsRaw] = useState((initial?.tags || []).join(', '));
   const [meta, setMeta] = useState<Record<string, string>>(initial?.metadata || {});
   const [generatingTags, setGeneratingTags] = useState(false);
+  const [choice, setChoice] = useState<AlternativeChoice>({});
+  const [versionBusy,setVersionBusy]=useState(false);
   const { activeProjectId: tagProjectId } = useProject();
 
   const handleGenerateTags = async () => {
@@ -175,12 +180,13 @@ function ItemForm({ config, initial, onSave, onCancel, saving }: ItemFormProps) 
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!title.trim()) return;
+    if (!title.trim() || versionBusy) return;
     await onSave({
       title: title.trim(),
       content,
       tags: tagsRaw.split(',').map(t => t.trim()).filter(Boolean),
       metadata: meta,
+      ...(initial?.id ? choice : {}),
     });
   };
 
@@ -241,11 +247,12 @@ function ItemForm({ config, initial, onSave, onCancel, saving }: ItemFormProps) 
           )}
         </div>
       ))}
+      {initial?.id && onActivated && <AlternativeControls id={initial.id} choice={choice} onChoice={setChoice} onActivated={onActivated} disabled={saving || versionBusy} onWriteBusy={setVersionBusy} />}
       <div className="flex gap-2 pt-1">
         <button
           data-learning-target="cloud-save"
           type="submit"
-          disabled={saving || !title.trim()}
+          disabled={saving || versionBusy || !title.trim()}
           className="px-4 py-2 rounded-lg text-sm font-medium text-white disabled:opacity-40 transition-colors"
           style={{ background: config.colorHex }}
         >
@@ -377,7 +384,7 @@ export default function CloudItemsPage({ cloudType }: { cloudType: CloudType }) 
     setSaving(false);
   };
 
-  const handleUpdate = async (id: string, data: Omit<CloudItem, 'id' | 'created_at'>) => {
+  const handleUpdate = async (id: string, data: Omit<CloudItem, 'id' | 'created_at'> & AlternativeChoice) => {
     setSaving(true);
     try {
       const res = await studioFetch(`/api/v1/cloud-items/${id}`, {
@@ -593,6 +600,7 @@ export default function CloudItemsPage({ cloudType }: { cloudType: CloudType }) 
                           config={config}
                           initial={item}
                           onSave={data => handleUpdate(item.id, data)}
+                          onActivated={async () => { setEditingId(null); await fetchItems(); }}
                           onCancel={() => setEditingId(null)}
                           saving={saving}
                         />
